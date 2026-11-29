@@ -92,7 +92,7 @@ export class SourceRefreshScheduler {
   private async queueRefresh(): Promise<void> {
     if (this.closed) return;
     try {
-      const active = await this.database.orm.Task.where({
+      const active = await this.database.orm.public.Task.where({
         kind: "library_scan",
       })
         .where((task) => task.status.in([...ACTIVE_SCAN_STATUSES]))

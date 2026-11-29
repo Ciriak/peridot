@@ -313,15 +313,17 @@ test("invalid MusicBrainz contacts are rejected", async () => {
 test("startup backfills MusicBrainz without re-enabling a disabled provider", async () => {
   const context = await createTestContext();
   try {
-    const provider = await context.database.orm.MetadataProvider.firstOrThrow({
-      kind: "musicbrainz",
-    });
-    await context.database.orm.MetadataProvider.where({
+    const provider =
+      await context.database.orm.public.MetadataProvider.firstOrThrow({
+        kind: "musicbrainz",
+      });
+    await context.database.orm.public.MetadataProvider.where({
       id: provider.id,
     }).update({ enabled: 0 });
 
     let restarted = await buildApp({
       config: {
+        dataDirectory: context.dataDirectory,
         databaseUrl: context.databaseUrl,
         libraryRoot: context.libraryRoot,
         webOrigins: ["http://127.0.0.1:17430"],
@@ -332,18 +334,19 @@ test("startup backfills MusicBrainz without re-enabling a disabled provider", as
     await restarted.close();
     assert.equal(
       (
-        await context.database.orm.MetadataProvider.firstOrThrow({
+        await context.database.orm.public.MetadataProvider.firstOrThrow({
           id: provider.id,
         })
       ).enabled,
       0,
     );
 
-    await context.database.orm.MetadataProvider.where({
+    await context.database.orm.public.MetadataProvider.where({
       id: provider.id,
     }).delete();
     restarted = await buildApp({
       config: {
+        dataDirectory: context.dataDirectory,
         databaseUrl: context.databaseUrl,
         libraryRoot: context.libraryRoot,
         webOrigins: ["http://127.0.0.1:17430"],
@@ -352,11 +355,10 @@ test("startup backfills MusicBrainz without re-enabling a disabled provider", as
       logger: false,
     });
     await restarted.close();
-    const backfilled = await context.database.orm.MetadataProvider.firstOrThrow(
-      {
+    const backfilled =
+      await context.database.orm.public.MetadataProvider.firstOrThrow({
         kind: "musicbrainz",
-      },
-    );
+      });
     assert.deepEqual(JSON.parse(backfilled.configuration), {
       contact: "admin@example.com",
     });
@@ -440,12 +442,13 @@ test("metadata tasks identify the provider while its request is in flight", asyn
       }),
     ]);
 
-    const metadata = await context.database.orm.Task.firstOrThrow({
+    const metadata = await context.database.orm.public.Task.firstOrThrow({
       kind: "metadata_enrichment",
     });
-    const provider = await context.database.orm.MetadataProvider.firstOrThrow({
-      kind: "musicbrainz",
-    });
+    const provider =
+      await context.database.orm.public.MetadataProvider.firstOrThrow({
+        kind: "musicbrainz",
+      });
     const active = await context.app.inject({
       method: "GET",
       url: `/api/tasks/${metadata.id}`,
@@ -509,7 +512,8 @@ test("scans automatically enrich album tracks with MusicBrainz provenance", asyn
     assert.equal(scan.metadataTotalCount, 2);
     assert.equal(scan.metadataMatchedCount, 2);
     assert.equal(scan.metadataUnmatchedCount, 0);
-    const projectedTracks = await context.database.orm.CatalogMedia.all();
+    const projectedTracks =
+      await context.database.orm.public.CatalogMedia.all();
     assert.equal(projectedTracks.length, 2);
     assert.ok(
       projectedTracks.every(
@@ -623,9 +627,10 @@ test("Discogs credentials fall back after MusicBrainz and manual results merge p
     assert.equal(created.json().accountLabel, "peridot-owner");
     assert.equal(created.json().hasCredential, true);
     assert.doesNotMatch(created.body, /discogs-private-token/);
-    const stored = await context.database.orm.MetadataProvider.firstOrThrow({
-      kind: "discogs",
-    });
+    const stored =
+      await context.database.orm.public.MetadataProvider.firstOrThrow({
+        kind: "discogs",
+      });
     assert.ok(stored.credentialCiphertext);
     assert.doesNotMatch(stored.credentialCiphertext!, /discogs-private-token/);
 
@@ -739,7 +744,7 @@ test("Discogs credentials fall back after MusicBrainz and manual results merge p
     assert.deepEqual(discogsCandidate.genres, ["Electronic", "Downtempo"]);
     assert.equal(
       (
-        await context.database.orm.CatalogMedia.firstOrThrow({
+        await context.database.orm.public.CatalogMedia.firstOrThrow({
           id: track.id,
         })
       ).albumArtist,
@@ -928,9 +933,10 @@ test("members can replace and revert a manual metadata match", async () => {
         trackNumber: 1,
       }),
     );
-    const provider = await context.database.orm.MetadataProvider.firstOrThrow({
-      kind: "musicbrainz",
-    });
+    const provider =
+      await context.database.orm.public.MetadataProvider.firstOrThrow({
+        kind: "musicbrainz",
+      });
     const member = await createMemberSession(context);
     await startScan(context);
     const tracks = await context.app.inject({
@@ -1039,14 +1045,16 @@ test("administrators can reset all track metadata to file tags", async () => {
       }),
     );
     await startScan(context);
-    const tracks = await context.database.orm.Media.orderBy((track) =>
+    const tracks = await context.database.orm.public.Media.orderBy((track) =>
       track.title.asc(),
     ).all();
     assert.equal(tracks.length, 2);
-    await context.database.orm.Media.where({ id: tracks[0]!.id }).update({
-      metadataMode: "manual",
-      metadataAlbum: "Wrong Album",
-    });
+    await context.database.orm.public.Media.where({ id: tracks[0]!.id }).update(
+      {
+        metadataMode: "manual",
+        metadataAlbum: "Wrong Album",
+      },
+    );
 
     const member = await createMemberSession(context);
     assert.equal(
@@ -1077,8 +1085,8 @@ test("administrators can reset all track metadata to file tags", async () => {
     assert.equal(reset.statusCode, 200);
     assert.deepEqual(reset.json(), { mediaCount: 2, artistCount: 0 });
 
-    const resetTracks = await context.database.orm.Media.orderBy((track) =>
-      track.title.asc(),
+    const resetTracks = await context.database.orm.public.Media.orderBy(
+      (track) => track.title.asc(),
     ).all();
     for (const track of resetTracks) {
       assert.equal(track.metadataMode, "file");

@@ -27,7 +27,7 @@ async function createCatalogTrack(
   );
   const scan = await startScan(context);
   assert.equal(scan.status, "completed");
-  return context.database.orm.Media.firstOrThrow();
+  return context.database.orm.public.Media.firstOrThrow();
 }
 
 async function listLikes(
@@ -46,7 +46,7 @@ async function listLikes(
 async function catalogAlbum(
   context: Awaited<ReturnType<typeof createTestContext>>,
 ) {
-  return context.database.orm.CatalogAlbum.firstOrThrow();
+  return context.database.orm.public.CatalogAlbum.firstOrThrow();
 }
 
 test("likes persist for tracks, albums, and artists with normalized identities", async () => {
@@ -90,7 +90,7 @@ test("likes persist for tracks, albums, and artists with normalized identities",
     assert.equal(repeatedAlbum.statusCode, 200);
     assert.equal(
       (
-        await context.database.orm.AlbumLike.aggregate((aggregate) => ({
+        await context.database.orm.public.AlbumLike.aggregate((aggregate) => ({
           count: aggregate.count(),
         }))
       ).count,
@@ -216,6 +216,7 @@ test("likes survive a server restart", async () => {
 
     restartedApp = await buildApp({
       config: {
+        dataDirectory: context.dataDirectory,
         databaseUrl: context.databaseUrl,
         libraryRoot: context.libraryRoot,
         webOrigins: ["http://127.0.0.1:17430"],
@@ -297,14 +298,14 @@ test("deleting a track or user removes their likes", async () => {
   try {
     const track = await createCatalogTrack(context);
     const album = await catalogAlbum(context);
-    await context.database.orm.MediaLike.create({
-      userId: (await context.database.orm.User.firstOrThrow()).id,
+    await context.database.orm.public.MediaLike.create({
+      userId: (await context.database.orm.public.User.firstOrThrow()).id,
       mediaId: track.id,
     });
-    await context.database.orm.Media.where({ id: track.id }).delete();
+    await context.database.orm.public.Media.where({ id: track.id }).delete();
     assert.equal(
       (
-        await context.database.orm.MediaLike.aggregate((aggregate) => ({
+        await context.database.orm.public.MediaLike.aggregate((aggregate) => ({
           count: aggregate.count(),
         }))
       ).count,
@@ -329,12 +330,12 @@ test("deleting a track or user removes their likes", async () => {
       headers: member,
       payload: { kind: "artist", name: "Artist" },
     });
-    await context.database.orm.User.where({
+    await context.database.orm.public.User.where({
       displayName: "Test Member",
     }).delete();
     assert.equal(
       (
-        await context.database.orm.AlbumLike.aggregate((aggregate) => ({
+        await context.database.orm.public.AlbumLike.aggregate((aggregate) => ({
           count: aggregate.count(),
         }))
       ).count,
@@ -342,7 +343,7 @@ test("deleting a track or user removes their likes", async () => {
     );
     assert.equal(
       (
-        await context.database.orm.ArtistLike.aggregate((aggregate) => ({
+        await context.database.orm.public.ArtistLike.aggregate((aggregate) => ({
           count: aggregate.count(),
         }))
       ).count,

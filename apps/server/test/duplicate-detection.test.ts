@@ -9,18 +9,20 @@ import { createMediaFixture, createTestContext } from "./helpers.js";
 test("media matching merges copies and redirects aliases", async () => {
   const context = await createTestContext();
   try {
-    const firstSource = await context.database.orm.LibrarySource.create({
+    const firstSource = await context.database.orm.public.LibrarySource.create({
       kind: "path",
       path: context.libraryRoot,
       position: 0,
       sourceIdentity: "first",
     });
-    const secondSource = await context.database.orm.LibrarySource.create({
-      kind: "path",
-      path: `${context.libraryRoot}-second`,
-      position: 1,
-      sourceIdentity: "second",
-    });
+    const secondSource = await context.database.orm.public.LibrarySource.create(
+      {
+        kind: "path",
+        path: `${context.libraryRoot}-second`,
+        position: 1,
+        sourceIdentity: "second",
+      },
+    );
     const mediaData = {
       mediaType: "music",
       title: "Shared",
@@ -52,10 +54,10 @@ test("media matching merges copies and redirects aliases", async () => {
         audioBitrate: 320,
       },
     });
-    const user = await context.database.orm.User.firstOrThrow({
+    const user = await context.database.orm.public.User.firstOrThrow({
       email: "admin@example.com",
     });
-    await context.database.orm.MediaLike.create({
+    await context.database.orm.public.MediaLike.create({
       userId: user.id,
       mediaId: secondMedia.id,
     });
@@ -69,11 +71,11 @@ test("media matching merges copies and redirects aliases", async () => {
 
     assert.equal(result.mergedCount, 1);
     assert.equal(
-      await context.database.orm.Media.first({ id: secondMedia.id }),
+      await context.database.orm.public.Media.first({ id: secondMedia.id }),
       null,
     );
     assert.deepEqual(
-      await context.database.orm.MediaCopy.where({
+      await context.database.orm.public.MediaCopy.where({
         mediaId: firstMedia.id,
       })
         .select("relativePath")
@@ -81,12 +83,15 @@ test("media matching merges copies and redirects aliases", async () => {
       [{ relativePath: "shared.flac" }, { relativePath: "shared.mp3" }],
     );
     assert.equal(
-      (await context.database.orm.MediaAlias.first({ aliasId: secondMedia.id }))
-        ?.mediaId,
+      (
+        await context.database.orm.public.MediaAlias.first({
+          aliasId: secondMedia.id,
+        })
+      )?.mediaId,
       firstMedia.id,
     );
     assert.equal(
-      (await context.database.orm.MediaLike.firstOrThrow()).mediaId,
+      (await context.database.orm.public.MediaLike.firstOrThrow()).mediaId,
       firstMedia.id,
     );
   } finally {
@@ -133,9 +138,11 @@ test("a better later copy does not change the canonical media identity", async (
     const service = new MediaMatchService(context.database, catalog);
     await service.detect(new AbortController().signal);
 
-    assert.ok(await context.database.orm.Media.first({ id: firstMedia.id }));
+    assert.ok(
+      await context.database.orm.public.Media.first({ id: firstMedia.id }),
+    );
     assert.equal(
-      await context.database.orm.Media.first({ id: betterMedia.id }),
+      await context.database.orm.public.Media.first({ id: betterMedia.id }),
       null,
     );
     assert.equal(

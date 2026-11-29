@@ -75,7 +75,7 @@ test("one automatic source separates mixed music, audiobooks, and podcasts", asy
     assert.ok(source.task);
     await waitForTask(context, source.task.id);
 
-    const tracks = await context.database.orm.Media.all();
+    const tracks = await context.database.orm.public.Media.all();
     const byTitle = new Map(tracks.map((track) => [track.title, track]));
     assert.equal(byTitle.get("Music Track")?.mediaType, "music");
     assert.equal(byTitle.get("Chapter One")?.mediaType, "audiobook");
@@ -337,7 +337,8 @@ test("automatic detection keeps books and shows separate from music", async () =
 test("media classification mutation routes are not exposed", async () => {
   const context = await createTestContext();
   try {
-    const source = await context.database.orm.LibrarySource.firstOrThrow();
+    const source =
+      await context.database.orm.public.LibrarySource.firstOrThrow();
     const sourceUpdate = await context.app.inject({
       method: "PATCH",
       url: `/api/admin/library-sources/${source.id}`,

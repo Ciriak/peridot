@@ -49,16 +49,16 @@ test("credential store rejects tampering and a missing master key", () => {
 
 test("credential store creates and reuses a local key file", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "peridot-credential-key-"));
-  const databaseUrl = `file:${path.join(root, "library.db").replaceAll("\\", "/")}`;
-  const keyFile = localCredentialKeyFile(databaseUrl);
+  const dataDirectory = root;
+  const keyFile = localCredentialKeyFile(dataDirectory);
   try {
-    const first = await CredentialStore.fromConfig(undefined, databaseUrl);
+    const first = await CredentialStore.fromConfig(undefined, dataDirectory);
     const storedKey = (await readFile(keyFile, "utf8")).trim();
     assert.equal(Buffer.from(storedKey, "base64").length, 32);
     assert.equal((await stat(keyFile)).isFile(), true);
 
     const encrypted = first.encrypt("discogs-secret-token");
-    const second = await CredentialStore.fromConfig(undefined, databaseUrl);
+    const second = await CredentialStore.fromConfig(undefined, dataDirectory);
     assert.equal(second.decrypt(encrypted), "discogs-secret-token");
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -67,17 +67,17 @@ test("credential store creates and reuses a local key file", async () => {
 
 test("credential store imports an explicit key into the local key file", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "peridot-credential-key-"));
-  const databaseUrl = `file:${path.join(root, "library.db").replaceAll("\\", "/")}`;
-  const keyFile = localCredentialKeyFile(databaseUrl);
+  const dataDirectory = root;
+  const keyFile = localCredentialKeyFile(dataDirectory);
   const encrypted = new CredentialStore(key).encrypt("discogs-secret-token");
   try {
-    const store = await CredentialStore.fromConfig(key, databaseUrl, [
+    const store = await CredentialStore.fromConfig(key, dataDirectory, [
       encrypted,
     ]);
     assert.equal(store.configured, true);
     assert.equal((await readFile(keyFile, "utf8")).trim(), key);
 
-    const local = await CredentialStore.fromConfig(undefined, databaseUrl, [
+    const local = await CredentialStore.fromConfig(undefined, dataDirectory, [
       encrypted,
     ]);
     assert.equal(store.decrypt(encrypted), "discogs-secret-token");
@@ -89,11 +89,11 @@ test("credential store imports an explicit key into the local key file", async (
 
 test("credential store does not copy an explicit key without stored credentials", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "peridot-credential-key-"));
-  const databaseUrl = `file:${path.join(root, "library.db").replaceAll("\\", "/")}`;
+  const dataDirectory = root;
   try {
-    const store = await CredentialStore.fromConfig(key, databaseUrl);
+    const store = await CredentialStore.fromConfig(key, dataDirectory);
     assert.equal(store.configured, true);
-    await assert.rejects(stat(localCredentialKeyFile(databaseUrl)), {
+    await assert.rejects(stat(localCredentialKeyFile(dataDirectory)), {
       code: "ENOENT",
     });
   } finally {
@@ -103,14 +103,14 @@ test("credential store does not copy an explicit key without stored credentials"
 
 test("credential store refuses to replace a missing key for stored credentials", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "peridot-credential-key-"));
-  const databaseUrl = `file:${path.join(root, "library.db").replaceAll("\\", "/")}`;
+  const dataDirectory = root;
   const encrypted = new CredentialStore(key).encrypt("discogs-secret-token");
   try {
     await assert.rejects(
-      CredentialStore.fromConfig(undefined, databaseUrl, [encrypted]),
+      CredentialStore.fromConfig(undefined, dataDirectory, [encrypted]),
       /Set PERIDOT_CREDENTIAL_KEY and restart Peridot once to migrate it/,
     );
-    await assert.rejects(stat(localCredentialKeyFile(databaseUrl)), {
+    await assert.rejects(stat(localCredentialKeyFile(dataDirectory)), {
       code: "ENOENT",
     });
   } finally {
@@ -120,16 +120,16 @@ test("credential store refuses to replace a missing key for stored credentials",
 
 test("credential store imports a working explicit key over a stale local key", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "peridot-credential-key-"));
-  const databaseUrl = `file:${path.join(root, "library.db").replaceAll("\\", "/")}`;
+  const dataDirectory = root;
   const encrypted = new CredentialStore(key).encrypt("discogs-secret-token");
   try {
-    await CredentialStore.fromConfig(undefined, databaseUrl);
-    const migrated = await CredentialStore.fromConfig(key, databaseUrl, [
+    await CredentialStore.fromConfig(undefined, dataDirectory);
+    const migrated = await CredentialStore.fromConfig(key, dataDirectory, [
       encrypted,
     ]);
     assert.equal(migrated.decrypt(encrypted), "discogs-secret-token");
     assert.equal(
-      (await readFile(localCredentialKeyFile(databaseUrl), "utf8")).trim(),
+      (await readFile(localCredentialKeyFile(dataDirectory), "utf8")).trim(),
       key,
     );
   } finally {
@@ -139,12 +139,12 @@ test("credential store imports a working explicit key over a stale local key", a
 
 test("credential store rejects an invalid local key file", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "peridot-credential-key-"));
-  const databaseUrl = `file:${path.join(root, "library.db").replaceAll("\\", "/")}`;
-  const keyFile = localCredentialKeyFile(databaseUrl);
+  const dataDirectory = root;
+  const keyFile = localCredentialKeyFile(dataDirectory);
   try {
     await writeFile(keyFile, "not-a-credential-key", "utf8");
     await assert.rejects(
-      CredentialStore.fromConfig(undefined, databaseUrl),
+      CredentialStore.fromConfig(undefined, dataDirectory),
       /local credential encryption key file must contain/,
     );
   } finally {

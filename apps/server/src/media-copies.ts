@@ -65,12 +65,12 @@ export async function mediaCopiesWithSources(
   mediaId: string,
   options: { availableOnly?: boolean } = {},
 ): Promise<RankedMediaCopy[]> {
-  const copies = await database.orm.MediaCopy.where({ mediaId }).all();
+  const copies = await database.orm.public.MediaCopy.where({ mediaId }).all();
   const usable = options.availableOnly
     ? copies.filter((copy) => Boolean(copy.available))
     : copies;
   if (!usable.length) return [];
-  const sources = await database.orm.LibrarySource.where((source) =>
+  const sources = await database.orm.public.LibrarySource.where((source) =>
     source.id.in([...new Set(usable.map((copy) => copy.librarySourceId))]),
   ).all();
   const sourceById = new Map(sources.map((source) => [source.id, source]));
@@ -101,12 +101,12 @@ export async function primaryCopiesForMediaIds(
   mediaIds: readonly string[],
 ): Promise<Map<string, RankedMediaCopy>> {
   if (!mediaIds.length) return new Map();
-  const copies = await database.orm.MediaCopy.where((copy) =>
+  const copies = await database.orm.public.MediaCopy.where((copy) =>
     copy.mediaId.in([...new Set(mediaIds)]),
   )
     .where({ available: 1 })
     .all();
-  const sources = await database.orm.LibrarySource.where((source) =>
+  const sources = await database.orm.public.LibrarySource.where((source) =>
     source.id.in([...new Set(copies.map((copy) => copy.librarySourceId))]),
   ).all();
   const sourceById = new Map(sources.map((source) => [source.id, source]));
@@ -132,15 +132,15 @@ export async function refreshCanonicalMediaFromCopiesBatch(
 ): Promise<Map<string, RankedMediaCopy>> {
   const uniqueIds = [...new Set(mediaIds)];
   if (!uniqueIds.length) return new Map();
-  const copies = await database.orm.MediaCopy.where((copy) =>
+  const copies = await database.orm.public.MediaCopy.where((copy) =>
     copy.mediaId.in(uniqueIds),
   )
     .where({ available: 1 })
     .all();
-  const sources = await database.orm.LibrarySource.where((source) =>
+  const sources = await database.orm.public.LibrarySource.where((source) =>
     source.id.in([...new Set(copies.map((copy) => copy.librarySourceId))]),
   ).all();
-  const mediaRows = await database.orm.Media.where((media) =>
+  const mediaRows = await database.orm.public.Media.where((media) =>
     media.id.in(uniqueIds),
   ).all();
   const sourceById = new Map(sources.map((source) => [source.id, source]));
@@ -158,7 +158,7 @@ export async function refreshCanonicalMediaFromCopiesBatch(
     const ranked = (byMedia.get(mediaId) ?? []).sort(compareMediaCopies);
     const primary = ranked[0] ?? null;
     if (!primary) {
-      await database.orm.Media.where({ id: mediaId }).update({
+      await database.orm.public.Media.where({ id: mediaId }).update({
         available: 0,
         catalogProjectionPending: 1,
       });
@@ -189,7 +189,7 @@ export async function refreshCanonicalMediaFromCopiesBatch(
       metadataVersion: copy.metadataVersion,
       catalogProjectionPending: 1,
     });
-    await database.orm.Media.where({ id: mediaId }).update({
+    await database.orm.public.Media.where({ id: mediaId }).update({
       ...protectedWrite.values,
       manualOverrides: protectedWrite.manualOverrides,
     });
@@ -204,7 +204,7 @@ export async function refreshCanonicalMediaFromCopies(
   const ranked = await rankedMediaCopies(database, mediaId);
   const primary = ranked[0] ?? null;
   if (!primary) {
-    await database.orm.Media.where({ id: mediaId }).update({
+    await database.orm.public.Media.where({ id: mediaId }).update({
       available: 0,
       catalogProjectionPending: 1,
     });
@@ -212,7 +212,7 @@ export async function refreshCanonicalMediaFromCopies(
   }
   const artwork = ranked.find(({ copy }) => copy.coverId)?.copy.coverId ?? null;
   const copy = primary.copy;
-  const media = await database.orm.Media.first({ id: mediaId });
+  const media = await database.orm.public.Media.first({ id: mediaId });
   if (!media) return primary;
   const protectedWrite = protectedAutomaticWrite(media.manualOverrides, {
     mediaType: copy.mediaType,
@@ -233,7 +233,7 @@ export async function refreshCanonicalMediaFromCopies(
     metadataVersion: copy.metadataVersion,
     catalogProjectionPending: 1,
   });
-  await database.orm.Media.where({ id: mediaId }).update({
+  await database.orm.public.Media.where({ id: mediaId }).update({
     ...protectedWrite.values,
     manualOverrides: protectedWrite.manualOverrides,
   });

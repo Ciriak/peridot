@@ -84,7 +84,7 @@ export async function registerLibraryRoutes(
     "/api/media/:id",
     async (request, reply) => {
       const mediaId = await canonicalMediaId(database, request.params.id);
-      const media = await database.orm.Media.first({ id: mediaId });
+      const media = await database.orm.public.Media.first({ id: mediaId });
       if (!media) {
         return sendError(
           reply,
@@ -95,11 +95,13 @@ export async function registerLibraryRoutes(
         );
       }
       const [liked, projected, copies] = await Promise.all([
-        database.orm.MediaLike.first({
+        database.orm.public.MediaLike.first({
           userId: request.authenticatedUser!.id,
           mediaId: media.id,
         }),
-        database.orm.CatalogMedia.select("albumId").first({ id: media.id }),
+        database.orm.public.CatalogMedia.select("albumId").first({
+          id: media.id,
+        }),
         mediaCopiesWithSources(database, media.id),
       ]);
       const primaryCopy =
@@ -144,7 +146,7 @@ export async function registerLibraryRoutes(
     reply: FastifyReply,
     head: boolean,
   ) {
-    const cover = await database.orm.Cover.select("hash").first({
+    const cover = await database.orm.public.Cover.select("hash").first({
       id: request.params.id,
     });
     const file = cover ? await artworkCache.read(cover.hash) : null;
@@ -191,19 +193,19 @@ export async function registerLibraryRoutes(
     }
     const ranked = await rankedMediaCopies(database, media.id);
     const markCopyUnavailable = async (copyId: string) => {
-      await database.orm.MediaCopy.where({ id: copyId }).update({
+      await database.orm.public.MediaCopy.where({ id: copyId }).update({
         available: 0,
       });
-      const remaining = await database.orm.MediaCopy.where({
+      const remaining = await database.orm.public.MediaCopy.where({
         mediaId: media.id,
         available: 1,
       }).first();
       if (!remaining) {
-        await database.orm.Media.where({ id: media.id }).update({
+        await database.orm.public.Media.where({ id: media.id }).update({
           available: 0,
           catalogProjectionPending: 1,
         });
-        await database.orm.CatalogMedia.where({ id: media.id }).update({
+        await database.orm.public.CatalogMedia.where({ id: media.id }).update({
           available: 0,
           albumId: null,
         });
@@ -372,16 +374,16 @@ export async function registerLibraryRoutes(
         sourceFailure.messageDescriptor,
       );
     }
-    const remaining = await database.orm.MediaCopy.where({
+    const remaining = await database.orm.public.MediaCopy.where({
       mediaId: media.id,
       available: 1,
     }).first();
     if (!remaining) {
-      await database.orm.Media.where({ id: media.id }).update({
+      await database.orm.public.Media.where({ id: media.id }).update({
         available: 0,
         catalogProjectionPending: 1,
       });
-      await database.orm.CatalogMedia.where({ id: media.id }).update({
+      await database.orm.public.CatalogMedia.where({ id: media.id }).update({
         available: 0,
         albumId: null,
       });

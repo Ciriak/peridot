@@ -1,4 +1,4 @@
-import { copyFile, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
@@ -13,11 +13,16 @@ import { ServerLogBuffer, serverLogFilePath } from "../src/server-log.js";
 import { createJellyfinIntegration } from "../src/jellyfin/index.js";
 import type { LibrarySourceConnectorDefinition } from "../src/source-integrations.js";
 import type { UpdateService } from "../src/updates.js";
+import {
+  createDatabaseFromTemplate,
+  dropTestDatabase,
+} from "./test-database.js";
 
 export interface TestContext {
   app: FastifyInstance;
   database: Database;
   databaseUrl: string;
+  dataDirectory: string;
   credentialKeyFile: string;
   artworkRoot: string;
   libraryRoot: string;
@@ -38,7 +43,7 @@ export async function createMediaFixture(
     typeof input.copy?.librarySourceId === "string"
       ? input.copy.librarySourceId
       : (
-          await context.database.orm.LibrarySource.first({
+          await context.database.orm.public.LibrarySource.first({
             kind: "path",
             removedAt: null,
           })
@@ -53,8 +58,10 @@ export async function createMediaFixture(
     artist: "Test artist",
     ...input.media,
   };
-  const media = await context.database.orm.Media.create(mediaInput as never);
-  const copy = await context.database.orm.MediaCopy.create({
+  const media = await context.database.orm.public.Media.create(
+    mediaInput as never,
+  );
+  const copy = await context.database.orm.public.MediaCopy.create({
     mediaId: media.id,
     librarySourceId,
     relativePath: `fixtures/${randomUUID()}.mp3`,
@@ -112,19 +119,18 @@ export async function createTestContext(
     await mkdtemp(path.join(tmpdir(), "peridot-server-")),
   );
   const libraryRoot = path.join(root, "music");
-  const { mkdir } = await import("node:fs/promises");
-  await mkdir(libraryRoot);
-  const databasePath = path.join(root, "test.db").replaceAll("\\", "/");
-  const databaseUrl = `file:${databasePath}`;
-  const templatePath = process.env.PERIDOT_TEST_DB_TEMPLATE;
-  if (!templatePath) {
+  const dataDirectory = path.join(root, "data");
+  await Promise.all([mkdir(libraryRoot), mkdir(dataDirectory)]);
+  const templateUrl = process.env.PERIDOT_TEST_DB_TEMPLATE_URL;
+  if (!templateUrl) {
     throw new Error(
       "Run server tests through pnpm test so the Prisma 8 test database is prepared.",
     );
   }
-  await copyFile(templatePath, databasePath);
+  const testDatabase = await createDatabaseFromTemplate(templateUrl);
+  const databaseUrl = testDatabase.url;
   const database = createDatabase(databaseUrl);
-  const logPath = serverLogFilePath(databaseUrl);
+  const logPath = serverLogFilePath(dataDirectory);
   if (options.persistedLogLines?.length) {
     await writeFile(
       logPath,
@@ -143,9 +149,10 @@ export async function createTestContext(
         ? Response.json({ username: "test-discogs-owner" })
         : new Response("not found", { status: 404 }));
   const metadataRequestIntervalMs = options.metadataRequestIntervalMs ?? 0;
-  const credentialKeyFile = localCredentialKeyFile(databaseUrl);
+  const credentialKeyFile = localCredentialKeyFile(dataDirectory);
   const app = await buildApp({
     config: {
+      dataDirectory,
       databaseUrl,
       libraryRoot,
       webOrigins: options.webOrigins ?? ["http://127.0.0.1:17430"],
@@ -179,6 +186,7 @@ export async function createTestContext(
     ...(options.enableSourceRefreshScheduler
       ? { enableSourceRefreshScheduler: true }
       : {}),
+    enableStartupMediaMatch: false,
     ...(options.updateService ? { updateService: options.updateService } : {}),
     ...(options.webRoot ? { webRoot: options.webRoot } : {}),
   });
@@ -199,8 +207,9 @@ export async function createTestContext(
     app,
     database,
     databaseUrl,
+    dataDirectory,
     credentialKeyFile,
-    artworkRoot: artworkCacheDirectory(databaseUrl),
+    artworkRoot: artworkCacheDirectory(dataDirectory),
     libraryRoot,
     root,
     authorization,
@@ -208,6 +217,7 @@ export async function createTestContext(
     async close() {
       await app.close();
       await database.close();
+      await dropTestDatabase(testDatabase.name);
       await rm(root, { recursive: true, force: true });
     },
   };
@@ -216,7 +226,7 @@ export async function createTestContext(
 export async function createMemberSession(
   context: TestContext,
 ): Promise<{ authorization: string }> {
-  const user = await context.database.orm.User.create({
+  const user = await context.database.orm.public.User.create({
     email: "member@example.com",
     displayName: "Test Member",
     normalizedDisplayName: "test member",
@@ -225,7 +235,7 @@ export async function createMemberSession(
   });
   const token = "member-session-token";
   const tokenHash = createHash("sha256").update(token).digest("hex");
-  await context.database.orm.Session.create({
+  await context.database.orm.public.Session.create({
     tokenHash,
     expiresAt: new Date(Date.now() + 60_000),
     userId: user.id,
@@ -447,14 +457,14 @@ export async function waitForScan(
   if (scan.status !== "completed") return taskResult(scan, null);
 
   let metadata: TaskResponse | null = null;
-  const metadataChild = await context.database.orm.Task.where({
+  const metadataChild = await context.database.orm.public.Task.where({
     parentTaskId: scan.id,
     kind: "metadata_enrichment",
   }).first();
   if (metadataChild) {
     metadata = await waitForTask(context, metadataChild.id);
   }
-  const duplicateChild = await context.database.orm.Task.where({
+  const duplicateChild = await context.database.orm.public.Task.where({
     parentTaskId: scan.id,
     kind: "media_match",
   }).first();
@@ -462,7 +472,7 @@ export async function waitForScan(
     await waitForTask(context, duplicateChild.id);
   }
   let catalog: TaskResponse | null = null;
-  const catalogChild = await context.database.orm.Task.where({
+  const catalogChild = await context.database.orm.public.Task.where({
     parentTaskId: scan.id,
     kind: "catalog_projection",
   }).first();
@@ -470,7 +480,7 @@ export async function waitForScan(
     catalog = await waitForTask(context, catalogChild.id);
   }
   let artwork: TaskResponse | null = null;
-  const artworkChild = await context.database.orm.Task.where({
+  const artworkChild = await context.database.orm.public.Task.where({
     parentTaskId: scan.id,
     kind: "artwork_fetch",
   }).first();

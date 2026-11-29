@@ -33,7 +33,7 @@ export async function registerQuickPickRoutes(
           message("api.message.trackNotFound"),
         );
       }
-      const event = await database.orm.MediaPlayEvent.create({
+      const event = await database.orm.public.MediaPlayEvent.create({
         userId: request.authenticatedUser!.id,
         mediaId: media.id,
       });
@@ -50,15 +50,17 @@ export async function registerQuickPickRoutes(
     async (request): Promise<QuickPickListResponse> => {
       const userId = request.authenticatedUser!.id;
       const [events, playlistEvents, hiddenPlaylistIdSet] = await Promise.all([
-        database.orm.MediaPlayEvent.where({ userId }).include("media").all(),
-        database.orm.PlaylistPlayEvent.where({ userId })
+        database.orm.public.MediaPlayEvent.where({ userId })
+          .include("media")
+          .all(),
+        database.orm.public.PlaylistPlayEvent.where({ userId })
           .include("playlist")
           .all(),
         hiddenPlaylistIds(database, userId),
       ]);
       const eventTrackIds = [...new Set(events.map((event) => event.mediaId))];
       let projectionRows = eventTrackIds.length
-        ? await database.orm.CatalogMedia.where((track) =>
+        ? await database.orm.public.CatalogMedia.where((track) =>
             track.id.in(eventTrackIds),
           ).all()
         : [];
@@ -70,7 +72,7 @@ export async function registerQuickPickRoutes(
         await catalog.reindexMedia(mediaId, "source");
       }
       if (missingProjectionIds.length) {
-        projectionRows = await database.orm.CatalogMedia.where((track) =>
+        projectionRows = await database.orm.public.CatalogMedia.where((track) =>
           track.id.in(eventTrackIds),
         ).all();
       }

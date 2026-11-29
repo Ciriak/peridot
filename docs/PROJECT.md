@@ -50,18 +50,18 @@ TypeScript, pnpm workspaces, Turborepo, Nuxt/Vue web, Fastify server, Prisma,
 shared UI/player/contracts packages, and a future desktop client.
 Use shadcn-vue for the component system as interactive screens are introduced.
 
-The foundation uses SQLite as a provisional local development starting point.
-Desktop shell, production storage, authentication, and additional built-in
-connectors still require implementation decisions.
+The server uses PostgreSQL for catalog and application state. Desktop shell
+storage and additional built-in connector decisions remain separate from the
+server database.
 
 Production deployment uses immutable multi-architecture GHCR images. The web
 application, authenticated API, audio, and realtime traffic share one Fastify
 listener on port 17430. External web clients discover and connect to that
-server address. Persistent SQLite state and credentials live in `/data`; music
-remains a read-only mounted source. Artwork and artist portraits use a
-deduplicated WebP cache in `/data/artwork`. The deployed image channel is
-checked against the public GitHub repository; administrators apply server image
-updates manually with Compose.
+server address. PostgreSQL persists catalog and application state in its own
+Compose volume. Peridot logs, the local credential-encryption key, and the
+deduplicated WebP artwork cache remain in `/data`; music remains a read-only
+mounted source. The deployed image channel is checked against the public GitHub
+repository; administrators apply server image updates manually with Compose.
 
 Public GitHub release data drives automatic update checks without requiring a
 GitHub account. Browser and desktop clients update silently in the background.

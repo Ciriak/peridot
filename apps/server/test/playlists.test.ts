@@ -73,7 +73,9 @@ async function scanTracks(
   }
   const result = await startScan(context);
   assert.equal(result.status, "completed");
-  return context.database.orm.Media.orderBy((track) => track.title.asc()).all();
+  return context.database.orm.public.Media.orderBy((track) =>
+    track.title.asc(),
+  ).all();
 }
 
 async function createPlaylist(
@@ -275,35 +277,39 @@ test("liked tracks produce a read-only automatic playlist", async () => {
     ]);
     assert.equal(tracks.length, 3);
     await createPlaylist(context, context.authorization, "Manual playlist");
-    const user = await context.database.orm.User.firstOrThrow();
+    const user = await context.database.orm.public.User.firstOrThrow();
     const newest = tracks.find((track) => track.title === "Newest Like")!;
     const older = tracks.find((track) => track.title === "Older Like")!;
     const audiobook = tracks.find((track) => track.title === "Not Music")!;
-    await context.database.orm.MediaLike.create({
+    await context.database.orm.public.MediaLike.create({
       userId: user.id,
       mediaId: older.id,
       createdAt: new Date("2026-01-01T10:00:00.000Z"),
     });
-    await context.database.orm.MediaLike.create({
+    await context.database.orm.public.MediaLike.create({
       userId: user.id,
       mediaId: newest.id,
       createdAt: new Date("2026-01-02T10:00:00.000Z"),
     });
-    await context.database.orm.MediaLike.create({
+    await context.database.orm.public.MediaLike.create({
       userId: user.id,
       mediaId: audiobook.id,
       createdAt: new Date("2026-01-03T10:00:00.000Z"),
     });
-    await context.database.orm.Media.where({ id: audiobook.id }).update({
+    await context.database.orm.public.Media.where({ id: audiobook.id }).update({
       mediaType: "audiobook",
     });
-    await context.database.orm.CatalogMedia.where({ id: audiobook.id }).update({
+    await context.database.orm.public.CatalogMedia.where({
+      id: audiobook.id,
+    }).update({
       mediaType: "audiobook",
     });
-    await context.database.orm.Media.where({ id: older.id }).update({
+    await context.database.orm.public.Media.where({ id: older.id }).update({
       available: 0,
     });
-    await context.database.orm.CatalogMedia.where({ id: older.id }).update({
+    await context.database.orm.public.CatalogMedia.where({
+      id: older.id,
+    }).update({
       available: 0,
     });
 
@@ -463,8 +469,8 @@ test("recently added exposes 50 newest available music tracks and stays read-onl
         createdAt: new Date("2026-01-04T00:00:00.000Z"),
       },
     });
-    const user = await context.database.orm.User.firstOrThrow();
-    await context.database.orm.MediaLike.create({
+    const user = await context.database.orm.public.User.firstOrThrow();
+    await context.database.orm.public.MediaLike.create({
       userId: user.id,
       mediaId: recentFixtures[1]!.media.id,
     });
@@ -698,7 +704,7 @@ test("external playlist references use non-playable media drafts and resolve by 
     );
     await addTrack(context, secondPlaylist.id, draftMedia.id);
 
-    await context.database.orm.Media.where({ id: track.id }).update({
+    await context.database.orm.public.Media.where({ id: track.id }).update({
       metadataProviderId: "provider-1",
       metadataProviderKind: "musicbrainz",
       metadataProviderName: "MusicBrainz",
@@ -721,7 +727,7 @@ test("playlist reads do not create missing external media drafts", async () => {
   const context = await createTestContext();
   try {
     const playlist = await createPlaylist(context);
-    await context.database.orm.PlaylistItem.create({
+    await context.database.orm.public.PlaylistItem.create({
       playlistId: playlist.id,
       position: 0,
       identityKey: "spotify:snapshot-only",
@@ -734,7 +740,7 @@ test("playlist reads do not create missing external media drafts", async () => {
       snapshotAlbum: "Imported album",
       snapshotDuration: 180_000,
     });
-    const mediaCount = (await context.database.orm.Media.all()).length;
+    const mediaCount = (await context.database.orm.public.Media.all()).length;
 
     const response = await context.app.inject({
       method: "GET",
@@ -746,7 +752,10 @@ test("playlist reads do not create missing external media drafts", async () => {
     const detail = response.json<PlaylistDetailResponse>();
     assert.equal(detail.entries[0]?.title, "Snapshot only");
     assert.equal(detail.entries[0]?.media, null);
-    assert.equal((await context.database.orm.Media.all()).length, mediaCount);
+    assert.equal(
+      (await context.database.orm.public.Media.all()).length,
+      mediaCount,
+    );
   } finally {
     await context.close();
   }
@@ -834,7 +843,7 @@ test("playlist likes are private and catalog deletion preserves display snapshot
     });
     assert.equal(memberLike.statusCode, 404);
 
-    await context.database.orm.Media.where({ id: track.id }).delete();
+    await context.database.orm.public.Media.where({ id: track.id }).delete();
     const afterDeletion = await getPlaylist(context, playlist.id);
     assert.equal(afterDeletion.entries[0]!.media, null);
     assert.equal(afterDeletion.entries[0]!.title, "Snapshot Track");

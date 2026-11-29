@@ -1,13 +1,17 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { randomUUID } from "node:crypto";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
+import {
+  createEmptyDatabase,
+  dropTestDatabase,
+} from "../test/test-database.js";
 import { runPendingMigrations } from "./migrate-database.js";
 
-const root = await mkdtemp(path.join(tmpdir(), "peridot-test-schema-"));
-const templatePath = path.join(root, "template.db");
-const databaseUrl = `file:${templatePath.replaceAll("\\", "/")}`;
+const templateName = `peridot_test_template_${randomUUID().replaceAll("-", "")}`;
+let databaseUrl: string | null = null;
 try {
+  databaseUrl = await createEmptyDatabase(templateName);
   await runPendingMigrations({
     databaseUrl,
     info: () => undefined,
@@ -36,7 +40,7 @@ try {
       cwd: process.cwd(),
       env: {
         ...process.env,
-        PERIDOT_TEST_DB_TEMPLATE: templatePath,
+        PERIDOT_TEST_DB_TEMPLATE_URL: databaseUrl,
       },
       stdio: "inherit",
     },
@@ -47,7 +51,7 @@ try {
   });
   if (exitCode !== 0) process.exitCode = exitCode ?? 1;
 } finally {
-  await rm(root, { recursive: true, force: true });
+  if (databaseUrl) await dropTestDatabase(templateName);
 }
 
 process.exit(process.exitCode ?? 0);

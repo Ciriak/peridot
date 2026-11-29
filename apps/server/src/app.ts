@@ -19,16 +19,7 @@ import {
   type ConnectorRuntimeDefinition,
 } from "./connectors.js";
 import { CredentialStore } from "./credential-store.js";
-import {
-  checkpointDatabase,
-  configureDatabase,
-  createDatabase,
-  type Database,
-} from "./database.js";
-import {
-  databaseCorruptionFromLog,
-  isDatabaseCorruption,
-} from "./database-errors.js";
+import { createDatabase, type Database } from "./database.js";
 import { DiscogsClient, DiscogsResolver } from "./discogs.js";
 import { MediaMatchService } from "./duplicate-detection.js";
 import { registerLibraryRoutes } from "./library-routes.js";
@@ -100,10 +91,10 @@ export interface BuildAppOptions {
   sourceIntegrations?: readonly LibrarySourceConnectorDefinition[];
   connectors?: readonly ConnectorRuntimeDefinition[];
   enableSourceRefreshScheduler?: boolean;
+  enableStartupMediaMatch?: boolean;
   enableUpdateCheckScheduler?: boolean;
   updateCheckSchedulerOptions?: UpdateCheckSchedulerOptions;
   updateService?: UpdateService;
-  onDatabaseCorruption?: (error: Error) => void;
   webRoot?: string;
 }
 
@@ -122,36 +113,35 @@ export async function buildApp(options: BuildAppOptions = {}) {
     );
   const database = options.database ?? createDatabase(config.databaseUrl);
   const ownsDatabase = options.database === undefined;
-  await configureDatabase(database);
-  const artworkCache = new ArtworkCache(config.databaseUrl);
+  const artworkCache = new ArtworkCache(config.dataDirectory);
   let credentials: CredentialStore;
   try {
     const metadataProviderCredentials = (
-      await database.orm.MetadataProvider.where((provider) =>
+      await database.orm.public.MetadataProvider.where((provider) =>
         provider.credentialCiphertext.isNotNull(),
       ).all()
     ).flatMap((provider) =>
       provider.credentialCiphertext ? [provider.credentialCiphertext] : [],
     );
     const sourceCredentials = (
-      await database.orm.LibrarySource.where((source) =>
+      await database.orm.public.LibrarySource.where((source) =>
         source.credentialCiphertext.isNotNull(),
       ).all()
     ).flatMap((source) =>
       source.credentialCiphertext ? [source.credentialCiphertext] : [],
     );
-    const downloadCredentials = await database.orm.DownloadClient.select(
+    const downloadCredentials = await database.orm.public.DownloadClient.select(
       "credentialCiphertext",
     ).all();
     const releaseIndexerCredentials = (
-      await database.orm.ReleaseIndexer.where((indexer) =>
+      await database.orm.public.ReleaseIndexer.where((indexer) =>
         indexer.credentialCiphertext.isNotNull(),
       ).all()
     ).flatMap((indexer) =>
       indexer.credentialCiphertext ? [indexer.credentialCiphertext] : [],
     );
     const playlistAccountCredentials = (
-      await database.orm.PlaylistAccount.where((account) =>
+      await database.orm.public.PlaylistAccount.where((account) =>
         account.credentialCiphertext.isNotNull(),
       ).all()
     ).flatMap((account) =>
@@ -159,7 +149,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
     );
     credentials = await CredentialStore.fromConfig(
       config.credentialEncryptionKey,
-      config.databaseUrl,
+      config.dataDirectory,
       {
         metadataProvider: metadataProviderCredentials,
         librarySource: sourceCredentials,
@@ -247,7 +237,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
   );
   const logBuffer =
     options.logBuffer ??
-    new ServerLogBuffer(serverLogFilePath(config.databaseUrl));
+    new ServerLogBuffer(serverLogFilePath(config.dataDirectory));
   const updateCheckScheduler = new UpdateCheckScheduler(
     updateService,
     (message) => logBuffer.add("warn", message),
@@ -260,8 +250,6 @@ export async function buildApp(options: BuildAppOptions = {}) {
       logBuffer.add(level, message);
       if (level === "error") {
         captureBackgroundError(message, "task", { logLevel: level });
-        const corruption = databaseCorruptionFromLog(message);
-        if (corruption) options.onDatabaseCorruption?.(corruption);
       }
     },
   );
@@ -331,13 +319,8 @@ export async function buildApp(options: BuildAppOptions = {}) {
   await app.register(websocket, {
     options: { maxPayload: 16 * 1024 },
   });
-  app.addHook("onError", async (request, _reply, error) => {
+  app.addHook("onError", async (request) => {
     httpErrorReporter.observeError(request);
-    if (isDatabaseCorruption(error)) {
-      options.onDatabaseCorruption?.(
-        error instanceof Error ? error : new Error(String(error)),
-      );
-    }
   });
   app.addHook("onResponse", async (request, reply) => {
     const loggedUrl = redactRealtimeTicket(redactPlaybackToken(request.url));
@@ -397,7 +380,10 @@ export async function buildApp(options: BuildAppOptions = {}) {
   await ensureDefaultSource(database, config.libraryRoot);
   await ensureDefaultMetadataProvider(database);
   await tasks.initialize();
-  if (await mediaMatch.needsRun()) {
+  if (
+    (options.enableStartupMediaMatch ?? true) &&
+    (await mediaMatch.needsRun())
+  ) {
     await queueMediaMatch(tasks);
   }
   const sourceRefreshScheduler = new SourceRefreshScheduler(
@@ -497,18 +483,6 @@ export async function buildApp(options: BuildAppOptions = {}) {
       await tasks.close();
       await catalog.close();
       await artworkCache.close();
-      if (ownsDatabase) {
-        try {
-          await checkpointDatabase(database);
-        } catch (error) {
-          logBuffer.add(
-            "error",
-            `Database WAL checkpoint failed: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-          );
-        }
-      }
       await logBuffer.close();
     } finally {
       await flushSentry();

@@ -45,11 +45,11 @@ ENV NODE_ENV=production \
     PORT=17430 \
     PERIDOT_SERVE_WEB=true \
     PERIDOT_WEB_DIST=/app/apps/web/.output/public \
+    PERIDOT_DATA_DIR=/data \
     PERIDOT_UPDATE_CHANNEL=${PERIDOT_BUILD_CHANNEL} \
     PERIDOT_BUILD_TAG=${PERIDOT_BUILD_TAG} \
     PERIDOT_BUILD_COMMIT=${PERIDOT_BUILD_COMMIT} \
     SENTRY_DSN=${SENTRY_DSN} \
-    DATABASE_URL=file:/data/peridot.db \
     MUSIC_LIBRARY_PATH=/music
 
 LABEL org.opencontainers.image.title="Peridot" \

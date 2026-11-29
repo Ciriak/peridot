@@ -125,7 +125,7 @@ export class MediaMatchService {
   ) {}
 
   async needsRun(): Promise<boolean> {
-    const state = await this.database.orm.MediaMatchState.first({
+    const state = await this.database.orm.public.MediaMatchState.first({
       id: STATE_ID,
     });
     return !state || state.algorithmVersion < ALGORITHM_VERSION;
@@ -148,7 +148,7 @@ export class MediaMatchService {
   ): Promise<MediaMatchResult> {
     if (signal.aborted) throw new DOMException("Stopped", "AbortError");
     const sources: LibrarySourceRow[] =
-      await this.database.orm.LibrarySource.where((source) =>
+      await this.database.orm.public.LibrarySource.where((source) =>
         source.removedAt.isNull(),
       )
         .orderBy((source) => source.position.asc())
@@ -158,7 +158,7 @@ export class MediaMatchService {
     );
     const mediaRows: MediaRow[] = [];
     for (let offset = 0; ; offset += PAGE_SIZE) {
-      const page = await this.database.orm.Media.where({ available: 1 })
+      const page = await this.database.orm.public.Media.where({ available: 1 })
         .orderBy((media) => media.id.asc())
         .offset(offset)
         .limit(PAGE_SIZE)
@@ -166,7 +166,7 @@ export class MediaMatchService {
       mediaRows.push(...page);
       if (page.length < PAGE_SIZE) break;
     }
-    const copies = await this.database.orm.MediaCopy.all();
+    const copies = await this.database.orm.public.MediaCopy.all();
     const copiesByMedia = new Map<string, MediaCopyRow[]>();
     for (const copy of copies) {
       const group = copiesByMedia.get(copy.mediaId) ?? [];
@@ -282,24 +282,26 @@ export class MediaMatchService {
             current.media,
             survivor.media.id,
           );
-          await transaction.orm.MediaCopy.where({
+          await transaction.orm.public.MediaCopy.where({
             mediaId: current.media.id,
           }).update({ mediaId: survivor.media.id });
           await refreshCanonicalMediaFromCopies(transaction, survivor.media.id);
-          await transaction.orm.MediaAlias.where({
+          await transaction.orm.public.MediaAlias.where({
             aliasId: current.media.id,
           }).deleteAndCount();
-          await transaction.orm.MediaAlias.create({
+          await transaction.orm.public.MediaAlias.create({
             aliasId: current.media.id,
             mediaId: survivor.media.id,
           });
-          await transaction.orm.CatalogMedia.where({
+          await transaction.orm.public.CatalogMedia.where({
             id: current.media.id,
           }).deleteAndCount();
-          await transaction.orm.Media.where({
+          await transaction.orm.public.Media.where({
             id: current.media.id,
           }).deleteAndCount();
-          await transaction.orm.Media.where({ id: survivor.media.id }).update({
+          await transaction.orm.public.Media.where({
+            id: survivor.media.id,
+          }).update({
             catalogProjectionPending: 1,
           });
         });
@@ -323,15 +325,15 @@ export class MediaMatchService {
       mergedCount: result.mergedCount,
       groupCount: result.groupCount,
     };
-    const existing = await this.database.orm.MediaMatchState.first({
+    const existing = await this.database.orm.public.MediaMatchState.first({
       id: STATE_ID,
     });
     if (existing) {
-      await this.database.orm.MediaMatchState.where({ id: STATE_ID }).update(
-        state,
-      );
+      await this.database.orm.public.MediaMatchState.where({
+        id: STATE_ID,
+      }).update(state);
     } else {
-      await this.database.orm.MediaMatchState.create({
+      await this.database.orm.public.MediaMatchState.create({
         id: STATE_ID,
         ...state,
       });
@@ -344,7 +346,9 @@ export class MediaMatchService {
     duplicate: MediaRow,
     canonicalId: string,
   ): Promise<number> {
-    const canonical = await transaction.orm.Media.first({ id: canonicalId });
+    const canonical = await transaction.orm.public.Media.first({
+      id: canonicalId,
+    });
     if (!canonical) return 0;
     if (!canonical.metadataProviderId && duplicate.metadataProviderId) {
       const protectedWrite = protectedAutomaticWrite(
@@ -371,37 +375,37 @@ export class MediaMatchService {
           metadataAttemptedSignature: duplicate.metadataAttemptedSignature,
         },
       );
-      await transaction.orm.Media.where({ id: canonicalId }).update({
+      await transaction.orm.public.Media.where({ id: canonicalId }).update({
         ...protectedWrite.values,
         manualOverrides: protectedWrite.manualOverrides,
       });
     }
     let moved = 0;
-    for (const like of await transaction.orm.MediaLike.where({
+    for (const like of await transaction.orm.public.MediaLike.where({
       mediaId: duplicate.id,
     }).all()) {
-      const existing = await transaction.orm.MediaLike.first({
+      const existing = await transaction.orm.public.MediaLike.first({
         userId: like.userId,
         mediaId: canonicalId,
       });
       if (!existing) {
-        await transaction.orm.MediaLike.create({
+        await transaction.orm.public.MediaLike.create({
           userId: like.userId,
           mediaId: canonicalId,
           createdAt: like.createdAt,
         });
       }
-      await transaction.orm.MediaLike.where({
+      await transaction.orm.public.MediaLike.where({
         userId: like.userId,
         mediaId: duplicate.id,
       }).delete();
       moved += 1;
     }
-    moved += await transaction.orm.MediaPlayEvent.where({
+    moved += await transaction.orm.public.MediaPlayEvent.where({
       mediaId: duplicate.id,
     }).updateAndCount({ mediaId: canonicalId });
 
-    const playlistItems = await transaction.orm.PlaylistItem.where({
+    const playlistItems = await transaction.orm.public.PlaylistItem.where({
       mediaId: duplicate.id,
     }).all();
     const affectedPlaylists = new Set<string>();
@@ -409,33 +413,41 @@ export class MediaMatchService {
     const canonicalIdentityKey = `catalog:${encodeURIComponent(canonicalId)}`;
     for (const item of playlistItems) {
       affectedPlaylists.add(item.playlistId);
-      const existing = await transaction.orm.PlaylistItem.first({
+      const existing = await transaction.orm.public.PlaylistItem.first({
         playlistId: item.playlistId,
         identityKey: canonicalIdentityKey,
       });
       if (existing && existing.id !== item.id) {
-        await transaction.orm.PlaylistItem.where({ id: item.id }).delete();
+        await transaction.orm.public.PlaylistItem.where({
+          id: item.id,
+        }).delete();
       } else {
-        await transaction.orm.PlaylistItem.where({ id: item.id }).update({
-          mediaId: canonicalId,
-          identityKey: canonicalIdentityKey,
-          snapshotTitle: effective.title,
-          snapshotArtist: effective.artist,
-          snapshotAlbum: effective.album,
-          snapshotDuration: effective.durationMs,
-          matchStatus: "matched",
-        });
+        await transaction.orm.public.PlaylistItem.where({ id: item.id }).update(
+          {
+            mediaId: canonicalId,
+            identityKey: canonicalIdentityKey,
+            snapshotTitle: effective.title,
+            snapshotArtist: effective.artist,
+            snapshotAlbum: effective.album,
+            snapshotDuration: effective.durationMs,
+            matchStatus: "matched",
+          },
+        );
       }
       moved += 1;
     }
     for (const playlistId of affectedPlaylists) {
-      const items = await transaction.orm.PlaylistItem.where({ playlistId })
+      const items = await transaction.orm.public.PlaylistItem.where({
+        playlistId,
+      })
         .orderBy((item) => item.position.asc())
         .all();
       for (let index = 0; index < items.length; index += 1) {
         const item = items[index]!;
         if (item.position !== index) {
-          await transaction.orm.PlaylistItem.where({ id: item.id }).update({
+          await transaction.orm.public.PlaylistItem.where({
+            id: item.id,
+          }).update({
             position: index,
           });
         }

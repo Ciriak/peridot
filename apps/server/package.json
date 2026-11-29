@@ -16,9 +16,7 @@
     "db:migrate:dev": "tsx scripts/migrate-database-entry.ts --advance-ref db",
     "db:migration:plan": "prisma contract emit && prisma migration plan",
     "db:migration:check": "tsx scripts/check-migrations.ts",
-    "db:recover": "tsx scripts/recover-database.ts",
-    "db:reset": "tsx scripts/reset-database.ts && pnpm db:migrate",
-    "db:vacuum": "tsx scripts/vacuum-database.ts"
+    "db:check": "tsx scripts/check-database.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.1",
@@ -28,19 +26,21 @@
     "@fastify/swagger-ui": "6.1.4",
     "@fastify/websocket": "^11.3.7",
     "@peridot/contracts": "workspace:*",
-    "@prisma/orm-sqlite": "8.0.0-rc.23",
+    "@prisma/orm-postgres": "8.0.0-rc.23",
     "@sentry/node": "11.19.0",
     "@xmldom/xmldom": "0.9.12",
     "croner": "10.0.1",
     "csv-parse": "7.0.3",
     "fastify": "5.12.8",
     "music-metadata": "12.3.5",
+    "pg": "8.22.0",
     "sharp": "^0.35.5",
     "temporal-polyfill": "^1.0.4",
     "yauzl": "3.4.0"
   },
   "devDependencies": {
     "@prisma/cli-engine": "0.9.0",
+    "@types/pg": "8.20.4",
     "@types/ws": "^8.18.2",
     "@types/yauzl": "3.4.0",
     "prisma": "8.0.0-rc.33",

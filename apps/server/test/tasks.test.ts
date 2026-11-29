@@ -93,7 +93,7 @@ test("tasks authenticate list access and reject invalid pagination", async () =>
 test("completed tasks with partial errors use completed warning messaging", async () => {
   const context = await createTestContext();
   try {
-    const completed = await context.database.orm.Task.create({
+    const completed = await context.database.orm.public.Task.create({
       kind: "artwork_fetch",
       status: "completed",
       title: "Library artwork retrieval",
@@ -457,13 +457,13 @@ test("administrators cancel queued and running tasks", async () => {
   const context = await createTestContext();
   const member = await createMemberSession(context);
   try {
-    const running = await context.database.orm.Task.create({
+    const running = await context.database.orm.public.Task.create({
       kind: "library_scan",
       status: "running",
       title: "Running scan",
       startedAt: new Date(),
     });
-    const queued = await context.database.orm.Task.create({
+    const queued = await context.database.orm.public.Task.create({
       kind: "library_scan",
       status: "queued",
       title: "Queued scan",
@@ -483,7 +483,7 @@ test("administrators cancel queued and running tasks", async () => {
     assert.equal(removed.statusCode, 200);
     assert.equal(removed.json<TaskResponse>().status, "queued");
     assert.equal(
-      await context.database.orm.Task.first({ id: queued.id }),
+      await context.database.orm.public.Task.first({ id: queued.id }),
       null,
     );
 
@@ -513,19 +513,19 @@ test("administrators cancel queued and running tasks", async () => {
 test("deleting a source stops relevant work and preserves unrelated tasks", async () => {
   const context = await createTestContext();
   try {
-    const source = await context.database.orm.LibrarySource.create({
+    const source = await context.database.orm.public.LibrarySource.create({
       kind: "path",
       name: "Remove me",
       path: context.libraryRoot,
       position: 1,
     });
-    const otherSource = await context.database.orm.LibrarySource.create({
+    const otherSource = await context.database.orm.public.LibrarySource.create({
       kind: "path",
       name: "Keep me",
       path: context.libraryRoot,
       position: 2,
     });
-    const relevant = await context.database.orm.Task.create({
+    const relevant = await context.database.orm.public.Task.create({
       kind: "library_scan",
       status: "running",
       title: "Source scan",
@@ -533,12 +533,12 @@ test("deleting a source stops relevant work and preserves unrelated tasks", asyn
       connectorName: source.name,
       startedAt: new Date(),
     });
-    const allSources = await context.database.orm.Task.create({
+    const allSources = await context.database.orm.public.Task.create({
       kind: "metadata_enrichment",
       status: "queued",
       title: "Full library metadata",
     });
-    const unrelated = await context.database.orm.Task.create({
+    const unrelated = await context.database.orm.public.Task.create({
       kind: "library_scan",
       status: "running",
       title: "Other source scan",
@@ -554,19 +554,22 @@ test("deleting a source stops relevant work and preserves unrelated tasks", asyn
     });
     assert.equal(removed.statusCode, 200);
     assert.ok(
-      (await context.database.orm.LibrarySource.first({ id: source.id }))
+      (await context.database.orm.public.LibrarySource.first({ id: source.id }))
         ?.removedAt,
     );
     assert.equal(
-      (await context.database.orm.Task.first({ id: relevant.id }))?.status,
+      (await context.database.orm.public.Task.first({ id: relevant.id }))
+        ?.status,
       "stopped",
     );
     assert.equal(
-      (await context.database.orm.Task.first({ id: allSources.id }))?.status,
+      (await context.database.orm.public.Task.first({ id: allSources.id }))
+        ?.status,
       "stopped",
     );
     assert.equal(
-      (await context.database.orm.Task.first({ id: unrelated.id }))?.status,
+      (await context.database.orm.public.Task.first({ id: unrelated.id }))
+        ?.status,
       "running",
     );
   } finally {
@@ -582,7 +585,7 @@ test("task failures and restart interruptions are visible in server logs", async
     logs.push({ level, message }),
   );
   try {
-    await context.database.orm.Task.create({
+    await context.database.orm.public.Task.create({
       kind: "library_scan",
       status: "running",
       title: "Interrupted library scan",
@@ -692,14 +695,14 @@ test("terminal task history is bounded to thirty days and five hundred rows", as
   const tasks = new TaskService(context.database);
   try {
     const oldCompletedAt = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
-    const old = await context.database.orm.Task.create({
+    const old = await context.database.orm.public.Task.create({
       kind: "library_scan",
       status: "completed",
       title: "Old task",
       completedAt: oldCompletedAt,
     });
     for (let index = 0; index < 505; index += 1) {
-      await context.database.orm.Task.create({
+      await context.database.orm.public.Task.create({
         kind: "library_scan",
         status: "completed",
         title: `Task ${index}`,
@@ -708,7 +711,7 @@ test("terminal task history is bounded to thirty days and five hundred rows", as
     }
     await tasks.prune();
     assert.equal(await tasks.get(old.id), null);
-    const remaining = await context.database.orm.Task.where({
+    const remaining = await context.database.orm.public.Task.where({
       status: "completed",
     }).all();
     assert.equal(remaining.length, 500);
@@ -723,14 +726,14 @@ test("queued child tasks do not run after an interrupted parent", async () => {
   await context.app.close();
   const tasks = new TaskService(context.database);
   try {
-    const parent = await context.database.orm.Task.create({
+    const parent = await context.database.orm.public.Task.create({
       kind: "library_scan",
       status: "interrupted",
       title: "Interrupted scan",
       completedAt: new Date(),
       failureSummary: "The server stopped before this task completed.",
     });
-    const child = await context.database.orm.Task.create({
+    const child = await context.database.orm.public.Task.create({
       kind: "metadata_enrichment",
       status: "queued",
       title: "Blocked metadata",

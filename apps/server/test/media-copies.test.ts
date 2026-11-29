@@ -45,18 +45,20 @@ function copyValues(copy: MediaCopyRow) {
 test("playable copies rank by availability, quality, metadata, and source order", async () => {
   const context = await createTestContext();
   try {
-    const firstSource = await context.database.orm.LibrarySource.create({
+    const firstSource = await context.database.orm.public.LibrarySource.create({
       kind: "path",
       path: context.libraryRoot,
       sourceIdentity: "first-ranked",
       position: 0,
     });
-    const secondSource = await context.database.orm.LibrarySource.create({
-      kind: "path",
-      path: `${context.libraryRoot}-second`,
-      sourceIdentity: "second-ranked",
-      position: 1,
-    });
+    const secondSource = await context.database.orm.public.LibrarySource.create(
+      {
+        kind: "path",
+        path: `${context.libraryRoot}-second`,
+        sourceIdentity: "second-ranked",
+        position: 1,
+      },
+    );
     const { media, copy: baseline } = await createMediaFixture(context, {
       media: {
         title: "Ranked",
@@ -71,7 +73,7 @@ test("playable copies rank by availability, quality, metadata, and source order"
         audioBitrate: 320,
       },
     });
-    const lossless = await context.database.orm.MediaCopy.create({
+    const lossless = await context.database.orm.public.MediaCopy.create({
       ...copyValues(baseline),
       mediaId: media.id,
       librarySourceId: secondSource.id,
@@ -81,7 +83,7 @@ test("playable copies rank by availability, quality, metadata, and source order"
       audioBitrate: 1_411,
       mimeType: "audio/flac",
     });
-    const lowBitrate = await context.database.orm.MediaCopy.create({
+    const lowBitrate = await context.database.orm.public.MediaCopy.create({
       ...copyValues(baseline),
       mediaId: media.id,
       librarySourceId: secondSource.id,
@@ -102,7 +104,9 @@ test("playable copies rank by availability, quality, metadata, and source order"
       lossless.id,
     );
 
-    await context.database.orm.MediaCopy.where({ id: lossless.id }).update({
+    await context.database.orm.public.MediaCopy.where({
+      id: lossless.id,
+    }).update({
       available: 0,
     });
     assert.equal(
@@ -117,18 +121,21 @@ test("playable copies rank by availability, quality, metadata, and source order"
 test("removing one source keeps media available through another copy", async () => {
   const context = await createTestContext();
   try {
-    const primarySource = await context.database.orm.LibrarySource.create({
-      kind: "path",
-      path: context.libraryRoot,
-      sourceIdentity: "removable",
-      position: 0,
-    });
-    const backupSource = await context.database.orm.LibrarySource.create({
-      kind: "jellyfin",
-      name: "Backup",
-      sourceIdentity: "backup",
-      position: 1,
-    });
+    const primarySource =
+      await context.database.orm.public.LibrarySource.create({
+        kind: "path",
+        path: context.libraryRoot,
+        sourceIdentity: "removable",
+        position: 0,
+      });
+    const backupSource = await context.database.orm.public.LibrarySource.create(
+      {
+        kind: "jellyfin",
+        name: "Backup",
+        sourceIdentity: "backup",
+        position: 1,
+      },
+    );
     const { media, copy: primary } = await createMediaFixture(context, {
       media: {
         title: "Survivor",
@@ -140,7 +147,7 @@ test("removing one source keeps media available through another copy", async () 
         relativePath: "survivor.mp3",
       },
     });
-    await context.database.orm.MediaCopy.create({
+    await context.database.orm.public.MediaCopy.create({
       ...copyValues(primary),
       mediaId: media.id,
       librarySourceId: backupSource.id,
@@ -163,7 +170,7 @@ test("removing one source keeps media available through another copy", async () 
       headers: context.authorization,
     });
     assert.equal(removed.statusCode, 200, removed.body);
-    const retained = await context.database.orm.Media.firstOrThrow({
+    const retained = await context.database.orm.public.Media.firstOrThrow({
       id: media.id,
     });
     assert.equal(retained.available, 1);

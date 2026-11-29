@@ -179,12 +179,14 @@ export async function registerAdminRoutes(
       "/api/admin/server",
       async (): Promise<ServerSettingsResponse> => {
         const [mediaCount, availableMediaCount] = await Promise.all([
-          database.orm.Media.aggregate((aggregate) => ({
+          database.orm.public.Media.aggregate((aggregate) => ({
             count: aggregate.count(),
           })),
-          database.orm.Media.where({ available: 1 }).aggregate((aggregate) => ({
-            count: aggregate.count(),
-          })),
+          database.orm.public.Media.where({ available: 1 }).aggregate(
+            (aggregate) => ({
+              count: aggregate.count(),
+            }),
+          ),
         ]);
         return {
           mediaCount: mediaCount.count,
@@ -230,10 +232,10 @@ export async function registerAdminRoutes(
                 nextRunAt: null,
               });
           const [mediaCount, availableMediaCount] = await Promise.all([
-            database.orm.Media.aggregate((aggregate) => ({
+            database.orm.public.Media.aggregate((aggregate) => ({
               count: aggregate.count(),
             })),
-            database.orm.Media.where({ available: 1 }).aggregate(
+            database.orm.public.Media.where({ available: 1 }).aggregate(
               (aggregate) => ({ count: aggregate.count() }),
             ),
           ]);
@@ -507,7 +509,7 @@ export async function registerAdminRoutes(
         request,
         reply,
       ): Promise<LibrarySourceRemovalResponse | undefined> => {
-        const source = await database.orm.LibrarySource.first({
+        const source = await database.orm.public.LibrarySource.first({
           id: request.params.id,
         });
         if (!source || source.removedAt) {
@@ -522,7 +524,7 @@ export async function registerAdminRoutes(
         if (!catalog || !sourceRemovals) {
           throw new Error("Source removal services are unavailable.");
         }
-        const { count: total } = await database.orm.MediaCopy.where({
+        const { count: total } = await database.orm.public.MediaCopy.where({
           librarySourceId: source.id,
         }).aggregate((aggregate) => ({ count: aggregate.count() }));
         const startedAt = Date.now();
@@ -559,10 +561,10 @@ export async function registerAdminRoutes(
               },
             );
             sourceRemovals.update(source.id, "catalog", total, total);
-            await transaction.orm.ArtworkJob.where({
+            await transaction.orm.public.ArtworkJob.where({
               librarySourceId: source.id,
             }).deleteAndCount();
-            await transaction.orm.LibrarySource.where({
+            await transaction.orm.public.LibrarySource.where({
               id: source.id,
             }).update({
               removedAt: new Date(),
@@ -616,7 +618,7 @@ export async function registerAdminRoutes(
     admin.post<{ Params: { id: string } }>(
       "/api/admin/library-sources/:id/scans",
       async (request, reply) => {
-        const source = await database.orm.LibrarySource.first({
+        const source = await database.orm.public.LibrarySource.first({
           id: request.params.id,
         });
         if (!source) {

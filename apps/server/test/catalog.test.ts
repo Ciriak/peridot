@@ -142,25 +142,28 @@ test("catalog endpoints page tracks, albums, artists, search, and likes", async 
       })
     ).json<AlbumListResponse>().items[0];
     assert.equal(sharedAlbum?.title, "Shared Album");
-    const jellyfinSource = await context.database.orm.LibrarySource.create({
-      kind: "jellyfin",
-      name: "Music server",
-      position: 1,
-    });
+    const jellyfinSource =
+      await context.database.orm.public.LibrarySource.create({
+        kind: "jellyfin",
+        name: "Music server",
+        position: 1,
+      });
     const sharedProjection =
-      await context.database.orm.CatalogMedia.firstOrThrow({
+      await context.database.orm.public.CatalogMedia.firstOrThrow({
         albumId: sharedAlbum!.id,
       });
-    const sourceCopy = await context.database.orm.MediaCopy.firstOrThrow({
-      mediaId: sharedProjection.id,
-    });
+    const sourceCopy = await context.database.orm.public.MediaCopy.firstOrThrow(
+      {
+        mediaId: sharedProjection.id,
+      },
+    );
     const copyData = { ...sourceCopy } as Record<string, unknown>;
     delete copyData.id;
     delete copyData.librarySourceId;
     delete copyData.relativePath;
     delete copyData.createdAt;
     delete copyData.updatedAt;
-    await context.database.orm.MediaCopy.create({
+    await context.database.orm.public.MediaCopy.create({
       ...copyData,
       mediaId: sharedProjection.id,
       librarySourceId: jellyfinSource.id,
@@ -313,16 +316,19 @@ test("catalog keyset pages survive changes between page requests", async () => {
       })
     ).json<MediaListResponse>();
     assert.ok(tracks.nextCursor);
-    const trackRow = await context.database.orm.CatalogMedia.firstOrThrow({
-      id: tracks.items[0]!.id,
-    });
-    await context.database.orm.CatalogMedia.create({
+    const trackRow =
+      await context.database.orm.public.CatalogMedia.firstOrThrow({
+        id: tracks.items[0]!.id,
+      });
+    await context.database.orm.public.CatalogMedia.create({
       ...trackRow,
       id: "track-inserted-before-page",
       title: "Track 000",
       normalizedTitle: "track 000",
     });
-    await context.database.orm.CatalogState.where({ id: "catalog" }).update({
+    await context.database.orm.public.CatalogState.where({
+      id: "catalog",
+    }).update({
       revision: tracks.catalogRevision + 1,
     });
 
@@ -349,16 +355,19 @@ test("catalog keyset pages survive changes between page requests", async () => {
       })
     ).json<AlbumListResponse>();
     assert.ok(albums.nextCursor);
-    const albumRow = await context.database.orm.CatalogAlbum.firstOrThrow({
-      id: albums.items[0]!.id,
-    });
-    await context.database.orm.CatalogAlbum.create({
+    const albumRow =
+      await context.database.orm.public.CatalogAlbum.firstOrThrow({
+        id: albums.items[0]!.id,
+      });
+    await context.database.orm.public.CatalogAlbum.create({
       ...albumRow,
       id: "album-inserted-before-page",
       title: "Album 000",
       normalizedTitle: "album 000",
     });
-    await context.database.orm.CatalogState.where({ id: "catalog" }).update({
+    await context.database.orm.public.CatalogState.where({
+      id: "catalog",
+    }).update({
       revision: albums.catalogRevision + 1,
     });
 
@@ -385,10 +394,11 @@ test("catalog keyset pages survive changes between page requests", async () => {
       })
     ).json<ArtistListResponse>();
     assert.ok(artists.nextCursor);
-    const artistRow = await context.database.orm.CatalogArtist.firstOrThrow({
-      id: artists.items[0]!.id,
-    });
-    await context.database.orm.CatalogArtist.create({
+    const artistRow =
+      await context.database.orm.public.CatalogArtist.firstOrThrow({
+        id: artists.items[0]!.id,
+      });
+    await context.database.orm.public.CatalogArtist.create({
       ...artistRow,
       id: "artist-inserted-before-page",
       name: "AAA Paging Artist",
@@ -396,7 +406,9 @@ test("catalog keyset pages survive changes between page requests", async () => {
       normalizedName: "aaa paging artist",
       normalizedDisplayName: "aaa paging artist",
     });
-    await context.database.orm.CatalogState.where({ id: "catalog" }).update({
+    await context.database.orm.public.CatalogState.where({
+      id: "catalog",
+    }).update({
       revision: artists.catalogRevision + 1,
     });
 
@@ -555,7 +567,9 @@ test("catalog projection backfill yields to event-loop work", async () => {
     );
     const scan = await startScan(context);
     assert.equal(scan.status, "completed");
-    await context.database.orm.CatalogState.where({ id: "catalog" }).update({
+    await context.database.orm.public.CatalogState.where({
+      id: "catalog",
+    }).update({
       projectionVersion: 1,
     });
 
@@ -566,7 +580,7 @@ test("catalog projection backfill yields to event-loop work", async () => {
     await catalog.startBackfill();
 
     assert.equal(eventLoopYielded, true);
-    const state = await context.database.orm.CatalogState.first({
+    const state = await context.database.orm.public.CatalogState.first({
       id: "catalog",
     });
     assert.ok((state?.projectionVersion ?? 0) > 1);
@@ -584,7 +598,9 @@ test("catalog shutdown cancels a pending backfill without marking it complete", 
   );
   try {
     await catalog.initialize();
-    await context.database.orm.CatalogState.where({ id: "catalog" }).update({
+    await context.database.orm.public.CatalogState.where({
+      id: "catalog",
+    }).update({
       projectionVersion: 1,
     });
 
@@ -592,7 +608,7 @@ test("catalog shutdown cancels a pending backfill without marking it complete", 
     await catalog.close();
     await backfill;
 
-    const state = await context.database.orm.CatalogState.first({
+    const state = await context.database.orm.public.CatalogState.first({
       id: "catalog",
     });
     assert.equal(state?.projectionVersion, 1);
@@ -668,7 +684,7 @@ test("release identity groups varied track credits while preserving guest artist
     }
 
     const response = await catalog.listAlbums({
-      userId: (await context.database.orm.User.firstOrThrow()).id,
+      userId: (await context.database.orm.public.User.firstOrThrow()).id,
     });
     assert.equal(response.items.length, 1);
     assert.equal(response.items[0]?.title, "Random Access Memories");
@@ -676,11 +692,11 @@ test("release identity groups varied track credits while preserving guest artist
     assert.deepEqual(response.items[0]?.artists, ["Daft Punk"]);
     assert.equal(response.items[0]?.trackCount, 3);
 
-    const guest = await context.database.orm.CatalogArtist.firstOrThrow({
+    const guest = await context.database.orm.public.CatalogArtist.firstOrThrow({
       name: "Nile Rodgers",
     });
     const guestAlbums = await catalog.listAlbums({
-      userId: (await context.database.orm.User.firstOrThrow()).id,
+      userId: (await context.database.orm.public.User.firstOrThrow()).id,
       artistId: guest.id,
     });
     assert.deepEqual(
@@ -689,7 +705,7 @@ test("release identity groups varied track credits while preserving guest artist
     );
 
     const albumTracks = await catalog.listMedia({
-      userId: (await context.database.orm.User.firstOrThrow()).id,
+      userId: (await context.database.orm.public.User.firstOrThrow()).id,
       albumId: response.items[0]!.id,
       sort: "track",
       limit: 20,
@@ -795,10 +811,10 @@ test("album artists group a release across folders without collapsing ambiguous 
 
     const albums = (
       await catalog.listAlbums({
-        userId: (await context.database.orm.User.firstOrThrow()).id,
+        userId: (await context.database.orm.public.User.firstOrThrow()).id,
       })
     ).items;
-    const projections = await context.database.orm.CatalogMedia.all();
+    const projections = await context.database.orm.public.CatalogMedia.all();
     assert.equal(
       albums.length,
       4,
@@ -866,22 +882,22 @@ test("committed scan batches materialize and reconcile albums and artists", asyn
         trackNumber: 2,
       },
     });
-    const user = await context.database.orm.User.firstOrThrow();
+    const user = await context.database.orm.public.User.firstOrThrow();
 
     await catalog.indexScanBatch([first.media.id], first.copy.librarySourceId);
-    let album = await context.database.orm.CatalogAlbum.firstOrThrow({
+    let album = await context.database.orm.public.CatalogAlbum.firstOrThrow({
       title: "Incremental Album",
     });
     assert.equal(album.trackCount, 1);
     assert.equal(album.availableTrackCount, 1);
-    let artist = await context.database.orm.CatalogArtist.firstOrThrow({
+    let artist = await context.database.orm.public.CatalogArtist.firstOrThrow({
       name: "Artist One",
     });
     assert.equal(artist.trackCount, 1);
     assert.equal(artist.albumCount, 1);
     assert.equal(
       (
-        await context.database.orm.Media.firstOrThrow({
+        await context.database.orm.public.Media.firstOrThrow({
           id: first.media.id,
         })
       ).catalogProjectionPending,
@@ -892,17 +908,19 @@ test("committed scan batches materialize and reconcile albums and artists", asyn
       [second.media.id],
       second.copy.librarySourceId,
     );
-    album = await context.database.orm.CatalogAlbum.firstOrThrow({
+    album = await context.database.orm.public.CatalogAlbum.firstOrThrow({
       id: album.id,
     });
     assert.equal(album.trackCount, 2);
     assert.equal(album.availableTrackCount, 2);
-    artist = await context.database.orm.CatalogArtist.firstOrThrow({
+    artist = await context.database.orm.public.CatalogArtist.firstOrThrow({
       id: artist.id,
     });
     assert.equal(artist.trackCount, 2);
 
-    await context.database.orm.Media.where({ id: first.media.id }).update({
+    await context.database.orm.public.Media.where({
+      id: first.media.id,
+    }).update({
       title: "Moved Track",
       artist: "Artist Two",
       artistCredits: JSON.stringify(["Artist Two"]),
@@ -912,22 +930,26 @@ test("committed scan batches materialize and reconcile albums and artists", asyn
     });
     await catalog.indexScanBatch([first.media.id], first.copy.librarySourceId);
 
-    const oldAlbum = await context.database.orm.CatalogAlbum.firstOrThrow({
-      title: "Incremental Album",
-    });
+    const oldAlbum =
+      await context.database.orm.public.CatalogAlbum.firstOrThrow({
+        title: "Incremental Album",
+      });
     assert.equal(oldAlbum.trackCount, 1);
-    const movedAlbum = await context.database.orm.CatalogAlbum.firstOrThrow({
-      title: "Moved Album",
-    });
+    const movedAlbum =
+      await context.database.orm.public.CatalogAlbum.firstOrThrow({
+        title: "Moved Album",
+      });
     assert.equal(movedAlbum.trackCount, 1);
-    const oldArtist = await context.database.orm.CatalogArtist.firstOrThrow({
-      name: "Artist One",
-    });
+    const oldArtist =
+      await context.database.orm.public.CatalogArtist.firstOrThrow({
+        name: "Artist One",
+      });
     assert.equal(oldArtist.trackCount, 1);
     assert.equal(oldArtist.albumCount, 1);
-    const movedArtist = await context.database.orm.CatalogArtist.firstOrThrow({
-      name: "Artist Two",
-    });
+    const movedArtist =
+      await context.database.orm.public.CatalogArtist.firstOrThrow({
+        name: "Artist Two",
+      });
     assert.equal(movedArtist.trackCount, 1);
     assert.equal(movedArtist.albumCount, 1);
 

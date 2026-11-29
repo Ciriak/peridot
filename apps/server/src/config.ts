@@ -1,5 +1,7 @@
 import { realpath, stat } from "node:fs/promises";
+import path from "node:path";
 import type { UpdateChannel } from "@peridot/contracts";
+import { resolveDatabaseUrl } from "./database-url.js";
 
 export const DEFAULT_PORT = 17430;
 
@@ -12,6 +14,7 @@ export const DESKTOP_WEB_ORIGINS = [
 export const MOBILE_WEB_ORIGINS = ["http://localhost"] as const;
 
 export interface ServerConfig {
+  dataDirectory: string;
   databaseUrl: string;
   libraryRoot: string;
   webOrigins: string[];
@@ -34,13 +37,17 @@ function requireValue(environment: NodeJS.ProcessEnv, name: string): string {
   return value;
 }
 
+export function resolveDataDirectory(
+  environment: NodeJS.ProcessEnv = process.env,
+): string {
+  return path.resolve(environment.PERIDOT_DATA_DIR?.trim() || "data");
+}
+
 export async function loadServerConfig(
   environment: NodeJS.ProcessEnv = process.env,
 ): Promise<ServerConfig> {
-  const databaseUrl = requireValue(environment, "DATABASE_URL");
-  if (!databaseUrl.startsWith("file:")) {
-    throw new Error("DATABASE_URL must be a file: URL for SQLite");
-  }
+  const databaseUrl = resolveDatabaseUrl(environment);
+  const dataDirectory = resolveDataDirectory(environment);
 
   const configuredRoot = requireValue(environment, "MUSIC_LIBRARY_PATH");
   const libraryRoot = await realpath(configuredRoot);
@@ -67,6 +74,7 @@ export async function loadServerConfig(
   const updates = await loadUpdateConfig(environment);
 
   return {
+    dataDirectory,
     databaseUrl,
     libraryRoot,
     webOrigins,

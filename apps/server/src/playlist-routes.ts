@@ -192,17 +192,19 @@ async function materializeLikedTracksPlaylist(
   userId: string,
   containsTrackId: string | null = null,
 ): Promise<PlaylistDetailResponse> {
-  const likes = await database.orm.MediaLike.where({ userId })
+  const likes = await database.orm.public.MediaLike.where({ userId })
     .orderBy([(like) => like.createdAt.desc(), (like) => like.mediaId.desc()])
     .all();
   const likedTrackIds = [...new Set(likes.map((like) => like.mediaId))];
   const [trackRows, primaryCopies, projections] = await Promise.all([
     likedTrackIds.length
-      ? database.orm.Media.where((track) => track.id.in(likedTrackIds)).all()
+      ? database.orm.public.Media.where((track) =>
+          track.id.in(likedTrackIds),
+        ).all()
       : Promise.resolve([]),
     primaryCopiesForMediaIds(database, likedTrackIds),
     likedTrackIds.length
-      ? database.orm.CatalogMedia.where((track) =>
+      ? database.orm.public.CatalogMedia.where((track) =>
           track.id.in(likedTrackIds),
         ).all()
       : Promise.resolve([]),
@@ -302,7 +304,7 @@ async function materializeRecentlyAddedPlaylist(
   userId: string,
   containsTrackId: string | null = null,
 ): Promise<PlaylistDetailResponse> {
-  const trackRows = await database.orm.Media.where({
+  const trackRows = await database.orm.public.Media.where({
     mediaType: "music",
     available: 1,
   })
@@ -312,13 +314,15 @@ async function materializeRecentlyAddedPlaylist(
   const trackIds = trackRows.map((track) => track.id);
   const [likedRows, primaryCopies, projections] = await Promise.all([
     trackIds.length
-      ? database.orm.MediaLike.where({ userId })
+      ? database.orm.public.MediaLike.where({ userId })
           .where((like) => like.mediaId.in(trackIds))
           .all()
       : Promise.resolve([]),
     primaryCopiesForMediaIds(database, trackIds),
     trackIds.length
-      ? database.orm.CatalogMedia.where((track) => track.id.in(trackIds)).all()
+      ? database.orm.public.CatalogMedia.where((track) =>
+          track.id.in(trackIds),
+        ).all()
       : Promise.resolve([]),
   ]);
   const likedIds = new Set(likedRows.map((like) => like.mediaId));
@@ -408,7 +412,7 @@ async function matchingExternalTracks(
 
   const matchesByKey = new Map<string, MediaRow[]>();
   for (const [provider, externalTrackIds] of externalTrackIdsByProvider) {
-    const mediaRows = await database.orm.Media.where({
+    const mediaRows = await database.orm.public.Media.where({
       metadataProviderKind: provider,
     })
       .where((media) => media.metadataExternalTrackId.in([...externalTrackIds]))
@@ -438,7 +442,7 @@ export async function materializePlaylist(
   playlist: PlaylistRow,
   containsTrackId: string | null = null,
 ): Promise<PlaylistDetailResponse> {
-  const itemRows = await database.orm.PlaylistItem.where({
+  const itemRows = await database.orm.public.PlaylistItem.where({
     playlistId: playlist.id,
   })
     .orderBy((item) => item.position.asc())
@@ -464,22 +468,24 @@ export async function materializePlaylist(
     link,
   ] = await Promise.all([
     mediaIds.length
-      ? database.orm.Media.where((track) => track.id.in(mediaIds)).all()
+      ? database.orm.public.Media.where((track) => track.id.in(mediaIds)).all()
       : Promise.resolve([]),
     mediaIds.length
-      ? database.orm.CatalogMedia.where((track) => track.id.in(mediaIds)).all()
+      ? database.orm.public.CatalogMedia.where((track) =>
+          track.id.in(mediaIds),
+        ).all()
       : Promise.resolve([]),
     mediaIds.length
-      ? database.orm.MediaLike.where({ userId })
+      ? database.orm.public.MediaLike.where({ userId })
           .where((like) => like.mediaId.in(mediaIds))
           .all()
       : Promise.resolve([]),
     primaryCopiesForMediaIds(database, mediaIds),
-    database.orm.PlaylistLike.where({
+    database.orm.public.PlaylistLike.where({
       userId,
       playlistId: playlist.id,
     }).first(),
-    database.orm.PlaylistLink.first({ playlistId: playlist.id }),
+    database.orm.public.PlaylistLink.first({ playlistId: playlist.id }),
   ]);
   const trackById = new Map(trackRows.map((track) => [track.id, track]));
   const albumIdByTrack = new Map(
@@ -534,7 +540,7 @@ export async function materializePlaylist(
     entry.durationMs === null ? [] : [entry.durationMs],
   );
   const linkedAccount = link
-    ? await database.orm.PlaylistAccount.first({ id: link.accountId })
+    ? await database.orm.public.PlaylistAccount.first({ id: link.accountId })
     : null;
   const kind = playlist.kind === "external" ? "external" : "manual";
 
@@ -565,7 +571,7 @@ async function loadOwnedPlaylist(
   userId: string,
   playlistId: string,
 ): Promise<PlaylistRow | null> {
-  return database.orm.Playlist.where({ id: playlistId, userId }).first();
+  return database.orm.public.Playlist.where({ id: playlistId, userId }).first();
 }
 
 async function sendPlaylistNotFound(reply: Parameters<typeof sendError>[0]) {
@@ -664,7 +670,7 @@ export async function registerPlaylistRoutes(
       const automaticItems = automaticPlaylists.slice(offset, offset + limit);
       const manualOffset = Math.max(0, offset - automaticCount);
       const manualLimit = Math.max(0, limit - automaticItems.length);
-      const orderedPlaylists = await database.orm.Playlist.where({
+      const orderedPlaylists = await database.orm.public.Playlist.where({
         userId,
       })
         .orderBy([
@@ -722,7 +728,10 @@ export async function registerPlaylistRoutes(
         );
       }
       const userId = request.authenticatedUser!.id;
-      const created = await database.orm.Playlist.create({ userId, name });
+      const created = await database.orm.public.Playlist.create({
+        userId,
+        name,
+      });
       return reply
         .code(201)
         .send(
@@ -746,7 +755,7 @@ export async function registerPlaylistRoutes(
       ) {
         return sendPlaylistNotFound(reply);
       }
-      const event = await database.orm.PlaylistPlayEvent.create({
+      const event = await database.orm.public.PlaylistPlayEvent.create({
         userId,
         playlistId: playlist.id,
       });
@@ -812,7 +821,7 @@ export async function registerPlaylistRoutes(
           message("api.message.invalidPlaylistName"),
         );
       }
-      await database.orm.Playlist.where({
+      await database.orm.public.Playlist.where({
         id: playlist.id,
       }).update({ name });
       return materializePlaylist(
@@ -840,7 +849,7 @@ export async function registerPlaylistRoutes(
       if (playlist.kind === "external") {
         return sendLinkedPlaylistReadOnly(reply);
       }
-      await database.orm.Playlist.where({ id: playlist.id }).delete();
+      await database.orm.public.Playlist.where({ id: playlist.id }).delete();
       return reply.code(204).send();
     },
   );
@@ -880,7 +889,7 @@ export async function registerPlaylistRoutes(
             }
           : parsed;
       const key = identityKey(normalized);
-      const existing = await database.orm.PlaylistItem.where({
+      const existing = await database.orm.public.PlaylistItem.where({
         playlistId: playlist.id,
         identityKey: key,
       }).first();
@@ -897,7 +906,7 @@ export async function registerPlaylistRoutes(
       }
 
       const itemCount = (
-        await database.orm.PlaylistItem.where({
+        await database.orm.public.PlaylistItem.where({
           playlistId: playlist.id,
         }).aggregate((aggregate) => ({ count: aggregate.count() }))
       ).count;
@@ -914,7 +923,7 @@ export async function registerPlaylistRoutes(
       let snapshot: ExternalMediaReference | null = null;
       let mediaId: string | null = null;
       if (normalized.kind === "catalog") {
-        const track = await database.orm.Media.first({
+        const track = await database.orm.public.Media.first({
           id: normalized.mediaId,
         });
         if (!track) {
@@ -943,7 +952,7 @@ export async function registerPlaylistRoutes(
         ).id;
       }
 
-      const last = await database.orm.PlaylistItem.where({
+      const last = await database.orm.public.PlaylistItem.where({
         playlistId: playlist.id,
       })
         .orderBy((item) => item.position.desc())
@@ -951,7 +960,7 @@ export async function registerPlaylistRoutes(
         .first();
       const nextPosition = (last?.position ?? -1) + 1;
       await database.transaction(async (transaction) => {
-        await transaction.orm.PlaylistItem.create({
+        await transaction.orm.public.PlaylistItem.create({
           playlistId: playlist.id,
           position: nextPosition,
           identityKey: key,
@@ -970,9 +979,11 @@ export async function registerPlaylistRoutes(
           snapshotDuration: snapshot!.durationMs,
           matchStatus: normalized.kind === "external" ? "unmatched" : "matched",
         });
-        await transaction.orm.Playlist.where({ id: playlist.id }).update({
-          updatedAt: new Date(),
-        });
+        await transaction.orm.public.Playlist.where({ id: playlist.id }).update(
+          {
+            updatedAt: new Date(),
+          },
+        );
       });
       return reply.code(201).send({
         added: true,
@@ -1002,7 +1013,7 @@ export async function registerPlaylistRoutes(
       if (playlist.kind === "external") {
         return sendLinkedPlaylistReadOnly(reply);
       }
-      const item = await database.orm.PlaylistItem.where({
+      const item = await database.orm.public.PlaylistItem.where({
         id: request.params.itemId,
         playlistId: playlist.id,
       }).first();
@@ -1016,22 +1027,26 @@ export async function registerPlaylistRoutes(
         );
       }
       await database.transaction(async (transaction) => {
-        await transaction.orm.PlaylistItem.where({ id: item.id }).delete();
-        const remaining = await transaction.orm.PlaylistItem.where({
+        await transaction.orm.public.PlaylistItem.where({
+          id: item.id,
+        }).delete();
+        const remaining = await transaction.orm.public.PlaylistItem.where({
           playlistId: playlist.id,
         })
           .orderBy((entry) => entry.position.asc())
           .all();
         for (const [position, entry] of remaining.entries()) {
           if (entry.position !== position) {
-            await transaction.orm.PlaylistItem.where({
+            await transaction.orm.public.PlaylistItem.where({
               id: entry.id,
             }).update({ position });
           }
         }
-        await transaction.orm.Playlist.where({ id: playlist.id }).update({
-          updatedAt: new Date(),
-        });
+        await transaction.orm.public.Playlist.where({ id: playlist.id }).update(
+          {
+            updatedAt: new Date(),
+          },
+        );
       });
       return reply.code(204).send();
     },
@@ -1068,7 +1083,7 @@ export async function registerPlaylistRoutes(
         message("api.message.invalidPlaylistOrder"),
       );
     }
-    const items = await database.orm.PlaylistItem.where({
+    const items = await database.orm.public.PlaylistItem.where({
       playlistId: playlist.id,
     }).all();
     if (
@@ -1085,11 +1100,11 @@ export async function registerPlaylistRoutes(
     }
     await database.transaction(async (transaction) => {
       for (const [position, itemId] of itemIds.entries()) {
-        await transaction.orm.PlaylistItem.where({ id: itemId }).update({
+        await transaction.orm.public.PlaylistItem.where({ id: itemId }).update({
           position,
         });
       }
-      await transaction.orm.Playlist.where({ id: playlist.id }).update({
+      await transaction.orm.public.Playlist.where({ id: playlist.id }).update({
         updatedAt: new Date(),
       });
     });

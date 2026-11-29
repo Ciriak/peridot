@@ -8,12 +8,14 @@ import { startServer } from "../src/start.js";
 test("startup failures are reported before the server returns", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "peridot-start-failure-"));
   const previousExitCode = process.exitCode;
-  const failure = new Error("database disk image is malformed");
+  const failure = new Error("connect ECONNREFUSED 127.0.0.1:5432");
   const reports: Array<Record<string, unknown>> = [];
   try {
     const started = await startServer(
       {
-        DATABASE_URL: `file:${path.join(root, "peridot.db").replaceAll("\\", "/")}`,
+        DATABASE_URL:
+          "postgresql://peridot:peridotpassword@127.0.0.1:5432/peridotdb",
+        PERIDOT_DATA_DIR: root,
         HOST: "127.0.0.1",
         PORT: "17430",
         PERIDOT_SERVE_WEB: "false",
@@ -75,6 +77,7 @@ test("runtime configuration failures use the same reporting path", async () => {
       message: "Could not resolve the Peridot server runtime.",
       component: "server",
       operation: "startup",
+      logFilePath: path.resolve("data", "peridot.log"),
     });
     assert.equal(process.exitCode, 1);
   } finally {

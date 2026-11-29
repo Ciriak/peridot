@@ -49,10 +49,14 @@ async function benchmark(
   process.env.PERIDOT_TEST_DB_TEMPLATE = templatePath;
   const context = await createTestContext();
   try {
-    await context.database.orm.MetadataProvider.where({ enabled: 1 }).update({
+    await context.database.orm.public.MetadataProvider.where({
+      enabled: 1,
+    }).update({
       enabled: 0,
     });
-    await context.database.orm.ServerSetting.where({ id: "server" }).update({
+    await context.database.orm.public.ServerSetting.where({
+      id: "server",
+    }).update({
       scanWorkerCount: workers,
     });
     const payload = createWav(250);

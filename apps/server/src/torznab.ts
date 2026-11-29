@@ -347,7 +347,7 @@ export class ReleaseImportService {
     >();
     const presence = new TorrentPresenceIndex();
     async function indexers() {
-      const rows = await db.orm.ReleaseIndexer.where({ kind: "torznab" })
+      const rows = await db.orm.public.ReleaseIndexer.where({ kind: "torznab" })
         .where((s) => s.removedAt.isNull())
         .all();
       const clients = await readClientConnections(db, credentials);
@@ -382,7 +382,7 @@ export class ReleaseImportService {
     }
     type Indexer = Awaited<ReturnType<typeof indexers>>[number];
     async function source(indexer: Indexer) {
-      const row = await db.orm.LibrarySource.first({
+      const row = await db.orm.public.LibrarySource.first({
         id: indexer.destinationSourceId,
       });
       if (!row || row.removedAt || (row.kind === "path" && !row.path))
@@ -449,7 +449,7 @@ export class ReleaseImportService {
           const releases = responses.flatMap((r) =>
             r.status === "fulfilled" ? r.value : [],
           );
-          const activeImportTasks = await db.orm.Task.where({
+          const activeImportTasks = await db.orm.public.Task.where({
             kind: "release_import",
           })
             .where((task) => task.status.in(["waiting", "queued", "running"]))
@@ -692,7 +692,7 @@ export class ReleaseImportService {
     ) {
       const ids: string[] = [];
       for (let index = 0; index < relativePaths.length; index += 200) {
-        const rows = await db.orm.MediaCopy.where({
+        const rows = await db.orm.public.MediaCopy.where({
           librarySourceId: sourceId,
           available: 1,
         })
@@ -715,7 +715,7 @@ export class ReleaseImportService {
     app.get<{ Params: { taskId: string } }>(
       importRoute + "/:taskId",
       async (req, reply) => {
-        const importTask = await db.orm.Task.first({
+        const importTask = await db.orm.public.Task.first({
           id: req.params.taskId,
           kind: "release_import",
         });
@@ -821,7 +821,7 @@ export class ReleaseImportService {
     async function pollWaitingImports() {
       if (running) return running;
       running = (async () => {
-        const releaseTasks = await db.orm.Task.where({
+        const releaseTasks = await db.orm.public.Task.where({
           kind: "release_import",
         }).all();
         if (!releaseTasks.length) return;

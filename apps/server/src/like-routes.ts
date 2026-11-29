@@ -167,16 +167,16 @@ export async function registerLikeRoutes(
   app.get("/api/likes", async (request): Promise<LikeListResponse> => {
     const userId = request.authenticatedUser!.id;
     const [tracks, albums, artists, playlists] = await Promise.all([
-      database.orm.MediaLike.where({ userId })
+      database.orm.public.MediaLike.where({ userId })
         .orderBy((like) => like.createdAt.desc())
         .all(),
-      database.orm.AlbumLike.where({ userId })
+      database.orm.public.AlbumLike.where({ userId })
         .orderBy((like) => like.createdAt.desc())
         .all(),
-      database.orm.ArtistLike.where({ userId })
+      database.orm.public.ArtistLike.where({ userId })
         .orderBy((like) => like.createdAt.desc())
         .all(),
-      database.orm.PlaylistLike.where({ userId })
+      database.orm.public.PlaylistLike.where({ userId })
         .include("playlist")
         .orderBy((like) => like.createdAt.desc())
         .all(),
@@ -214,7 +214,7 @@ export async function registerLikeRoutes(
 
     if (target.kind === "media") {
       const resolvedMediaId = await canonicalMediaId(database, target.mediaId);
-      const media = await database.orm.Media.select("id").first({
+      const media = await database.orm.public.Media.select("id").first({
         id: resolvedMediaId,
       });
       if (!media) {
@@ -227,11 +227,11 @@ export async function registerLikeRoutes(
         );
       }
       const like =
-        (await database.orm.MediaLike.where({
+        (await database.orm.public.MediaLike.where({
           userId,
           mediaId: media.id,
         }).first()) ??
-        (await database.orm.MediaLike.create({
+        (await database.orm.public.MediaLike.create({
           userId,
           mediaId: media.id,
         }));
@@ -243,7 +243,7 @@ export async function registerLikeRoutes(
     }
 
     if (target.kind === "album") {
-      const album = await database.orm.CatalogAlbum.where({
+      const album = await database.orm.public.CatalogAlbum.where({
         id: target.albumId,
         mediaType: "music",
       }).first();
@@ -257,11 +257,11 @@ export async function registerLikeRoutes(
         );
       }
       const like =
-        (await database.orm.AlbumLike.where({
+        (await database.orm.public.AlbumLike.where({
           userId,
           albumId: album.id,
         }).first()) ??
-        (await database.orm.AlbumLike.create({
+        (await database.orm.public.AlbumLike.create({
           userId,
           albumId: album.id,
           title: album.title,
@@ -277,7 +277,7 @@ export async function registerLikeRoutes(
     if (target.kind === "audiobook" || target.kind === "podcast") {
       const collectionId =
         target.kind === "audiobook" ? target.audiobookId : target.podcastId;
-      const collection = await database.orm.CatalogAlbum.where({
+      const collection = await database.orm.public.CatalogAlbum.where({
         id: collectionId,
         mediaType: target.kind,
       }).first();
@@ -295,11 +295,11 @@ export async function registerLikeRoutes(
         );
       }
       const like =
-        (await database.orm.AlbumLike.where({
+        (await database.orm.public.AlbumLike.where({
           userId,
           albumId: collection.id,
         }).first()) ??
-        (await database.orm.AlbumLike.create({
+        (await database.orm.public.AlbumLike.create({
           userId,
           albumId: collection.id,
           title: collection.title,
@@ -319,7 +319,7 @@ export async function registerLikeRoutes(
     }
 
     if (target.kind === "playlist") {
-      const playlist = await database.orm.Playlist.where({
+      const playlist = await database.orm.public.Playlist.where({
         id: target.playlistId,
         userId,
       }).first();
@@ -333,11 +333,11 @@ export async function registerLikeRoutes(
         );
       }
       const like =
-        (await database.orm.PlaylistLike.where({
+        (await database.orm.public.PlaylistLike.where({
           userId,
           playlistId: playlist.id,
         }).first()) ??
-        (await database.orm.PlaylistLike.create({
+        (await database.orm.public.PlaylistLike.create({
           userId,
           playlistId: playlist.id,
         }));
@@ -350,11 +350,11 @@ export async function registerLikeRoutes(
 
     const normalizedName = normalize(target.name);
     const like =
-      (await database.orm.ArtistLike.where({
+      (await database.orm.public.ArtistLike.where({
         userId,
         normalizedName,
       }).first()) ??
-      (await database.orm.ArtistLike.create({
+      (await database.orm.public.ArtistLike.create({
         userId,
         name: target.name,
         normalizedName,
@@ -381,7 +381,7 @@ export async function registerLikeRoutes(
 
     if (target.kind === "media") {
       const resolvedMediaId = await canonicalMediaId(database, target.mediaId);
-      const media = await database.orm.Media.select("id").first({
+      const media = await database.orm.public.Media.select("id").first({
         id: resolvedMediaId,
       });
       if (!media) {
@@ -393,7 +393,7 @@ export async function registerLikeRoutes(
           message("api.message.trackNotFound"),
         );
       }
-      await database.orm.MediaLike.where({
+      await database.orm.public.MediaLike.where({
         userId,
         mediaId: media.id,
       }).deleteAndCount();
@@ -408,17 +408,17 @@ export async function registerLikeRoutes(
           : target.kind === "audiobook"
             ? target.audiobookId
             : target.podcastId;
-      await database.orm.AlbumLike.where({
+      await database.orm.public.AlbumLike.where({
         userId,
         albumId,
       }).deleteAndCount();
     } else if (target.kind === "artist") {
-      await database.orm.ArtistLike.where({
+      await database.orm.public.ArtistLike.where({
         userId,
         normalizedName: normalize(target.name),
       }).deleteAndCount();
     } else {
-      await database.orm.PlaylistLike.where({
+      await database.orm.public.PlaylistLike.where({
         userId,
         playlistId: target.playlistId,
       }).deleteAndCount();

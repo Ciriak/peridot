@@ -113,7 +113,7 @@ test("scans catalog supported regular files, reconcile availability, and persist
     const missingScan = await startScan(context);
     assert.equal(missingScan.status, "completed");
     assert.equal(
-      await context.database.orm.MediaCopy.aggregate((aggregate) => ({
+      await context.database.orm.public.MediaCopy.aggregate((aggregate) => ({
         count: aggregate.count(),
       })).then((value) => value.count),
       1,
@@ -162,8 +162,8 @@ test("scans track, disc, and album tags and backfills legacy metadata once", asy
 
     const firstScan = await startScan(context);
     assert.equal(firstScan.status, "completed");
-    const firstTrack = await context.database.orm.Media.firstOrThrow();
-    const firstCopy = await context.database.orm.MediaCopy.firstOrThrow({
+    const firstTrack = await context.database.orm.public.Media.firstOrThrow();
+    const firstCopy = await context.database.orm.public.MediaCopy.firstOrThrow({
       mediaId: firstTrack.id,
     });
     assert.equal(firstTrack.artist, "Elliot Lake, Óra");
@@ -182,12 +182,14 @@ test("scans track, disc, and album tags and backfills legacy metadata once", asy
     assert.equal(firstTrack.trackNumber, 5);
     assert.equal(firstTrack.metadataVersion, 9);
 
-    await context.database.orm.Media.where({ id: firstTrack.id }).update({
-      metadataVersion: 0,
-      discNumber: null,
-      trackNumber: null,
-    });
-    await context.database.orm.MediaCopy.where({
+    await context.database.orm.public.Media.where({ id: firstTrack.id }).update(
+      {
+        metadataVersion: 0,
+        discNumber: null,
+        trackNumber: null,
+      },
+    );
+    await context.database.orm.public.MediaCopy.where({
       mediaId: firstTrack.id,
     }).update({
       metadataVersion: 0,
@@ -196,9 +198,10 @@ test("scans track, disc, and album tags and backfills legacy metadata once", asy
     });
     const backfillScan = await startScan(context);
     assert.equal(backfillScan.updatedCount, 1);
-    const backfilledTrack = await context.database.orm.Media.firstOrThrow({
-      id: firstTrack.id,
-    });
+    const backfilledTrack =
+      await context.database.orm.public.Media.firstOrThrow({
+        id: firstTrack.id,
+      });
     assert.equal(backfilledTrack.discNumber, 2);
     assert.equal(backfilledTrack.trackNumber, 5);
     assert.equal(backfilledTrack.metadataVersion, 9);
@@ -258,7 +261,7 @@ test("scans multi-valued track genres and makes them searchable", async () => {
     const scan = await startScan(context);
     assert.equal(scan.status, "completed");
 
-    const track = await context.database.orm.Media.firstOrThrow();
+    const track = await context.database.orm.public.Media.firstOrThrow();
     assert.deepEqual(JSON.parse(track.genres ?? "[]"), [
       "Electronic",
       "Ambient",
@@ -287,7 +290,7 @@ test("scans multi-valued track genres and makes them searchable", async () => {
   }
 });
 
-test("repeated scans of multiple existing tracks complete without SQLite contention", async () => {
+test("repeated scans of multiple existing tracks complete without database contention", async () => {
   const context = await createTestContext();
   const musicRoot = path.join(context.root, "music");
   try {
@@ -321,10 +324,10 @@ test("audio endpoint streams complete and ranged responses with a playback token
   try {
     await writeFile(trackPath, wav);
     await startScan(context);
-    const copy = await context.database.orm.MediaCopy.where({
+    const copy = await context.database.orm.public.MediaCopy.where({
       relativePath: "range.wav",
     }).firstOrThrow();
-    const track = await context.database.orm.Media.firstOrThrow({
+    const track = await context.database.orm.public.Media.firstOrThrow({
       id: copy.mediaId,
     });
     const url = `/api/media/${track.id}/audio`;
@@ -415,7 +418,7 @@ test("audio endpoint streams complete and ranged responses with a playback token
       404,
     );
     assert.equal(
-      (await context.database.orm.Media.firstOrThrow({ id: track.id }))
+      (await context.database.orm.public.Media.firstOrThrow({ id: track.id }))
         .available,
       0,
     );
@@ -436,7 +439,7 @@ test("failed traversal does not reconcile tracks", async () => {
     assert.equal(failedScan.status, "failed");
     assert.equal(failedScan.unavailableCount, 0);
     assert.equal(
-      (await context.database.orm.Media.firstOrThrow()).available,
+      (await context.database.orm.public.Media.firstOrThrow()).available,
       1,
     );
     await rename(movedRoot, musicRoot);
@@ -451,11 +454,11 @@ test("changed files with unreadable metadata retain their previous catalog metad
   try {
     await writeFile(trackPath, createWav());
     await startScan(context);
-    const before = await context.database.orm.Media.firstOrThrow();
+    const before = await context.database.orm.public.Media.firstOrThrow();
     await writeFile(trackPath, Buffer.alloc(0));
     const scan = await startScan(context);
     assert.equal(scan.errorCount, 1);
-    const after = await context.database.orm.Media.firstOrThrow();
+    const after = await context.database.orm.public.Media.firstOrThrow();
     assert.equal(after.title, before.title);
     assert.equal(after.artist, before.artist);
     assert.equal(after.available, 1);
@@ -468,13 +471,13 @@ test("startup interrupts running tasks and resumes queued tasks", async () => {
   const context = await createTestContext();
   let restartedApp: FastifyInstance | undefined;
   try {
-    const running = await context.database.orm.Task.create({
+    const running = await context.database.orm.public.Task.create({
       kind: "library_scan",
       status: "running",
       title: "Interrupted scan",
       startedAt: new Date(),
     });
-    const queued = await context.database.orm.Task.create({
+    const queued = await context.database.orm.public.Task.create({
       kind: "library_scan",
       status: "queued",
       title: "Queued scan",
@@ -482,6 +485,7 @@ test("startup interrupts running tasks and resumes queued tasks", async () => {
     await context.app.close();
     restartedApp = await buildApp({
       config: {
+        dataDirectory: context.dataDirectory,
         databaseUrl: context.databaseUrl,
         libraryRoot: context.libraryRoot,
         webOrigins: ["http://127.0.0.1:17430"],
@@ -489,7 +493,7 @@ test("startup interrupts running tasks and resumes queued tasks", async () => {
       database: context.database,
       logger: false,
     });
-    const interrupted = await context.database.orm.Task.firstOrThrow({
+    const interrupted = await context.database.orm.public.Task.firstOrThrow({
       id: running.id,
     });
     assert.equal(interrupted.status, "interrupted");
@@ -501,7 +505,7 @@ test("startup interrupts running tasks and resumes queued tasks", async () => {
     let resumedStatus = "queued";
     for (let attempt = 0; attempt < 300; attempt += 1) {
       resumedStatus = (
-        await context.database.orm.Task.firstOrThrow({ id: queued.id })
+        await context.database.orm.public.Task.firstOrThrow({ id: queued.id })
       ).status;
       if (["completed", "failed", "interrupted"].includes(resumedStatus)) break;
       await new Promise((resolve) => setTimeout(resolve, 10));

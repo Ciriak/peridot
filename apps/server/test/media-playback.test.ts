@@ -50,18 +50,20 @@ test("playback falls back before headers and serves HEAD and ranges from the ran
     ]);
     const bytes = createWav(20);
     await writeFile(path.join(availableRoot, "fallback.wav"), bytes);
-    const missingSource = await context.database.orm.LibrarySource.create({
-      kind: "path",
-      path: missingRoot,
-      sourceIdentity: "missing-first",
-      position: 0,
-    });
-    const availableSource = await context.database.orm.LibrarySource.create({
-      kind: "path",
-      path: availableRoot,
-      sourceIdentity: "available-second",
-      position: 1,
-    });
+    const missingSource =
+      await context.database.orm.public.LibrarySource.create({
+        kind: "path",
+        path: missingRoot,
+        sourceIdentity: "missing-first",
+        position: 0,
+      });
+    const availableSource =
+      await context.database.orm.public.LibrarySource.create({
+        kind: "path",
+        path: availableRoot,
+        sourceIdentity: "available-second",
+        position: 1,
+      });
     const { media, copy: baseline } = await createMediaFixture(context, {
       media: {
         title: "Fallback",
@@ -75,7 +77,7 @@ test("playback falls back before headers and serves HEAD and ranges from the ran
         fileSizeBytes: BigInt(bytes.length),
       },
     });
-    const fallback = await context.database.orm.MediaCopy.create({
+    const fallback = await context.database.orm.public.MediaCopy.create({
       ...copyValues(baseline),
       mediaId: media.id,
       librarySourceId: availableSource.id,
@@ -102,7 +104,7 @@ test("playback falls back before headers and serves HEAD and ranges from the ran
     assert.equal(ranged.rawPayload.length, 10);
     assert.equal(
       (
-        await context.database.orm.MediaCopy.first({
+        await context.database.orm.public.MediaCopy.first({
           librarySourceId: missingSource.id,
         })
       )?.available,
@@ -110,7 +112,7 @@ test("playback falls back before headers and serves HEAD and ranges from the ran
     );
     assert.equal(
       (
-        await context.database.orm.MediaCopy.first({
+        await context.database.orm.public.MediaCopy.first({
           id: fallback.id,
         })
       )?.available,
@@ -177,18 +179,19 @@ test("a mid-stream source failure marks that copy unavailable for the retry", as
     await mkdir(fallbackRoot, { recursive: true });
     const bytes = createWav(20);
     await writeFile(path.join(fallbackRoot, "fallback.wav"), bytes);
-    const failing = await context.database.orm.LibrarySource.create({
+    const failing = await context.database.orm.public.LibrarySource.create({
       kind: "failing-stream",
       name: "Failing source",
       sourceIdentity: "failing-stream",
       position: 0,
     });
-    const fallbackSource = await context.database.orm.LibrarySource.create({
-      kind: "path",
-      path: fallbackRoot,
-      sourceIdentity: "fallback-source",
-      position: 1,
-    });
+    const fallbackSource =
+      await context.database.orm.public.LibrarySource.create({
+        kind: "path",
+        path: fallbackRoot,
+        sourceIdentity: "fallback-source",
+        position: 1,
+      });
     const { media, copy: baseline } = await createMediaFixture(context, {
       media: {
         title: "Resumable",
@@ -203,7 +206,7 @@ test("a mid-stream source failure marks that copy unavailable for the retry", as
         fileSizeBytes: 100n,
       },
     });
-    await context.database.orm.MediaCopy.create({
+    await context.database.orm.public.MediaCopy.create({
       ...copyValues(baseline),
       mediaId: media.id,
       librarySourceId: fallbackSource.id,
@@ -228,14 +231,14 @@ test("a mid-stream source failure marks that copy unavailable for the retry", as
       .catch(() => undefined);
     assert.equal(opened, 1, "the first ranked connector copy should be tried");
     for (let attempt = 0; attempt < 50; attempt += 1) {
-      const copy = await context.database.orm.MediaCopy.first({
+      const copy = await context.database.orm.public.MediaCopy.first({
         id: baseline.id,
       });
       if (copy?.available === 0) break;
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     assert.equal(
-      (await context.database.orm.MediaCopy.first({ id: baseline.id }))
+      (await context.database.orm.public.MediaCopy.first({ id: baseline.id }))
         ?.available,
       0,
     );

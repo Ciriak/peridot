@@ -120,7 +120,7 @@ test("targeted Jellyfin imports query only the completed release paths", async (
   const requestedUrls: URL[] = [];
   const context = await createTestContext();
   try {
-    const source = await context.database.orm.LibrarySource.create({
+    const source = await context.database.orm.public.LibrarySource.create({
       kind: "jellyfin",
       name: "Audio",
       configuration: JSON.stringify({
@@ -230,7 +230,7 @@ test("targeted Jellyfin imports query only the completed release paths", async (
       requestedUrls[0]?.searchParams.get("fields")?.split(",").includes("Path"),
     );
     assert.deepEqual(progress.at(-1), { completed: 1, total: 1 });
-    const copies = await context.database.orm.MediaCopy.where({
+    const copies = await context.database.orm.public.MediaCopy.where({
       librarySourceId: source.id,
     }).all();
     assert.equal(copies.length, 1);
@@ -391,7 +391,7 @@ test("Jellyfin auto-detects audiobooks, podcasts, and music within one library",
     const source = created.json<{ task: TaskResponse }>();
     await waitForScan(context, source.task.id);
 
-    const tracks = await context.database.orm.Media.all();
+    const tracks = await context.database.orm.public.Media.all();
     const byTitle = new Map(tracks.map((track) => [track.title, track]));
     assert.equal(byTitle.get("Chapter One")?.mediaType, "audiobook");
     assert.equal(byTitle.get("Chapter One")?.mediaTypeOrigin, "source");
@@ -490,10 +490,10 @@ test("Jellyfin publishes imported tracks before the scan completes", async () =>
       });
       const [{ count: trackCount }, { count: catalogCount }] =
         await Promise.all([
-          context.database.orm.Media.aggregate((aggregate) => ({
+          context.database.orm.public.Media.aggregate((aggregate) => ({
             count: aggregate.count(),
           })),
-          context.database.orm.CatalogMedia.aggregate((aggregate) => ({
+          context.database.orm.public.CatalogMedia.aggregate((aggregate) => ({
             count: aggregate.count(),
           })),
         ]);
@@ -565,11 +565,14 @@ test("Jellyfin publishes imported tracks before the scan completes", async () =>
     ).json<{ items: unknown[]; totalCount: number }>();
     assert.equal(partialArtists.totalCount, 500);
     assert.equal(partialArtists.items.length, 100);
-    const pendingAfterFirstPage = await context.database.orm.Media.where({
-      catalogProjectionPending: 1,
-    }).all();
+    const pendingAfterFirstPage = await context.database.orm.public.Media.where(
+      {
+        catalogProjectionPending: 1,
+      },
+    ).all();
     assert.equal(pendingAfterFirstPage.length, 0);
-    const copiesAfterFirstPage = await context.database.orm.MediaCopy.all();
+    const copiesAfterFirstPage =
+      await context.database.orm.public.MediaCopy.all();
     assert.equal(copiesAfterFirstPage.length, 500);
     assert.ok(
       copiesAfterFirstPage.every((copy) => copy.lastSeenScanId === scanTask.id),
@@ -601,7 +604,7 @@ test("Jellyfin publishes imported tracks before the scan completes", async () =>
     assert.ok(timingValue("scan.artworkMs") >= 0);
     assert.equal(
       (
-        await context.database.orm.Media.where({
+        await context.database.orm.public.Media.where({
           catalogProjectionPending: 1,
         }).all()
       ).length,
@@ -658,9 +661,11 @@ test("Jellyfin sources validate, import audio only, encrypt credentials, proxy p
     assert.equal("credentialCiphertext" in source, false);
     assert.equal(create.body.includes(API_KEY), false);
 
-    const stored = await context.database.orm.LibrarySource.firstOrThrow({
-      id: source.id,
-    });
+    const stored = await context.database.orm.public.LibrarySource.firstOrThrow(
+      {
+        id: source.id,
+      },
+    );
     assert.ok(stored.credentialCiphertext);
     assert.notEqual(stored.credentialCiphertext, API_KEY);
     assert.equal(stored.credentialCiphertext.includes(API_KEY), false);
@@ -775,10 +780,10 @@ test("Jellyfin sources validate, import audio only, encrypt credentials, proxy p
       headers: context.authorization,
     });
     assert.equal(removed.statusCode, 200);
-    const retained = await context.database.orm.Media.where({
+    const retained = await context.database.orm.public.Media.where({
       id: track.id,
     }).first();
-    const retainedCopy = await context.database.orm.MediaCopy.first({
+    const retainedCopy = await context.database.orm.public.MediaCopy.first({
       mediaId: track.id,
     });
     assert.equal(retained?.available, 0);
@@ -814,7 +819,7 @@ test("Jellyfin source validation rejects invalid keys without persisting a sourc
     );
     assert.equal(
       (
-        await context.database.orm.LibrarySource.where({
+        await context.database.orm.public.LibrarySource.where({
           kind: "jellyfin",
         }).all()
       ).length,
@@ -906,7 +911,7 @@ test("multiple Jellyfin instances are supported while normalized duplicate URLs 
     );
     assert.equal(
       (
-        await context.database.orm.LibrarySource.where({
+        await context.database.orm.public.LibrarySource.where({
           kind: "jellyfin",
         }).all()
       ).length,
@@ -976,13 +981,15 @@ test("Jellyfin rescans use item versions and mark remotely deleted audio unavail
     const source = created.json<{ id: string; task: TaskResponse }>();
     const firstScan = await waitForScan(context, source.task.id);
     assert.equal(firstScan.createdCount, 2);
-    const firstAlbum = await context.database.orm.CatalogAlbum.firstOrThrow({
-      title: "Version Album",
-    });
+    const firstAlbum =
+      await context.database.orm.public.CatalogAlbum.firstOrThrow({
+        title: "Version Album",
+      });
     assert.equal(firstAlbum.trackCount, 2);
-    const firstArtist = await context.database.orm.CatalogArtist.firstOrThrow({
-      name: "Version Artist",
-    });
+    const firstArtist =
+      await context.database.orm.public.CatalogArtist.firstOrThrow({
+        name: "Version Artist",
+      });
     assert.equal(firstArtist.trackCount, 2);
 
     const unchangedScanResponse = await context.app.inject({
@@ -1013,7 +1020,7 @@ test("Jellyfin rescans use item versions and mark remotely deleted audio unavail
     assert.equal(changedScan.updatedCount, 1);
     assert.equal(
       (
-        await context.database.orm.CatalogAlbum.firstOrThrow({
+        await context.database.orm.public.CatalogAlbum.firstOrThrow({
           id: firstAlbum.id,
         })
       ).trackCount,
@@ -1021,18 +1028,19 @@ test("Jellyfin rescans use item versions and mark remotely deleted audio unavail
     );
     assert.equal(
       (
-        await context.database.orm.CatalogArtist.firstOrThrow({
+        await context.database.orm.public.CatalogArtist.firstOrThrow({
           id: firstArtist.id,
         })
       ).trackCount,
       1,
     );
-    const sourceCopies = await context.database.orm.MediaCopy.where({
+    const sourceCopies = await context.database.orm.public.MediaCopy.where({
       librarySourceId: source.id,
     }).all();
-    const tracksBeforeReconciliation = await context.database.orm.Media.where(
-      (media) => media.id.in(sourceCopies.map((copy) => copy.mediaId)),
-    ).all();
+    const tracksBeforeReconciliation =
+      await context.database.orm.public.Media.where((media) =>
+        media.id.in(sourceCopies.map((copy) => copy.mediaId)),
+      ).all();
     assert.equal(
       changedScan.unavailableCount,
       1,
@@ -1050,18 +1058,20 @@ test("Jellyfin rescans use item versions and mark remotely deleted audio unavail
       }),
     );
 
-    const changedCopy = await context.database.orm.MediaCopy.firstOrThrow({
-      externalId: "33333333-3333-3333-3333-333333333333",
-    });
-    const changed = await context.database.orm.Media.firstOrThrow({
+    const changedCopy =
+      await context.database.orm.public.MediaCopy.firstOrThrow({
+        externalId: "33333333-3333-3333-3333-333333333333",
+      });
+    const changed = await context.database.orm.public.Media.firstOrThrow({
       id: changedCopy.mediaId,
     });
     assert.equal(changed.title, "Second Version");
     assert.equal(changed.available, 1);
-    const removedCopy = await context.database.orm.MediaCopy.firstOrThrow({
-      externalId: "44444444-4444-4444-4444-444444444444",
-    });
-    const removed = await context.database.orm.Media.firstOrThrow({
+    const removedCopy =
+      await context.database.orm.public.MediaCopy.firstOrThrow({
+        externalId: "44444444-4444-4444-4444-444444444444",
+      });
+    const removed = await context.database.orm.public.Media.firstOrThrow({
       id: removedCopy.mediaId,
     });
     assert.equal(removed.available, 0);
@@ -1198,7 +1208,7 @@ test("Jellyfin eager artwork fetches use bounded concurrency", async () => {
       "Jellyfin artwork concurrency should remain bounded",
     );
     assert.equal(
-      await context.database.orm.ArtworkJob.first({
+      await context.database.orm.public.ArtworkJob.first({
         librarySourceId: source.id,
       }),
       null,
@@ -1272,7 +1282,7 @@ test("failed Jellyfin artwork remains pending and retries after a rescan", async
     assert.equal(first.artworkStatus, "completed");
     assert.equal(first.artworkErrorCount, 1);
     assert.equal(coverRequests, 2);
-    const pending = await context.database.orm.ArtworkJob.firstOrThrow({
+    const pending = await context.database.orm.public.ArtworkJob.firstOrThrow({
       librarySourceId: source.id,
     });
     assert.equal(pending.attemptCount, 1);
@@ -1291,15 +1301,15 @@ test("failed Jellyfin artwork remains pending and retries after a rescan", async
     assert.equal(second.artworkRetrievedCount, 0);
     assert.equal(coverRequests, 3);
     assert.equal(
-      await context.database.orm.ArtworkJob.first({
+      await context.database.orm.public.ArtworkJob.first({
         librarySourceId: source.id,
       }),
       null,
     );
-    const copy = await context.database.orm.MediaCopy.firstOrThrow({
+    const copy = await context.database.orm.public.MediaCopy.firstOrThrow({
       librarySourceId: source.id,
     });
-    const track = await context.database.orm.Media.firstOrThrow({
+    const track = await context.database.orm.public.Media.firstOrThrow({
       id: copy.mediaId,
     });
     assert.ok(track.coverId);
@@ -1406,7 +1416,7 @@ test("Jellyfin tracks include file artwork when they enter the catalog", async (
       1,
     );
     assert.equal(coverRequests, 1);
-    assert.equal(await context.database.orm.ArtworkJob.first(), null);
+    assert.equal(await context.database.orm.public.ArtworkJob.first(), null);
   } finally {
     releaseCover();
     await context.close();

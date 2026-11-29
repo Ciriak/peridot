@@ -64,7 +64,7 @@ test("administrators can manage medias and their file records", async () => {
     assert.equal(overridden.title, "Persistent title");
     assert.ok(overridden.manualOverrideFields.includes("title"));
 
-    const source = await context.database.orm.LibrarySource.first({
+    const source = await context.database.orm.public.LibrarySource.first({
       removedAt: null,
     });
     assert.ok(source);
@@ -149,7 +149,9 @@ test("manual media values resist canonical-copy refreshes", async () => {
     const fixture = await createMediaFixture(context, {
       media: { title: "Scanned title", artist: "Scanned artist" },
     });
-    await context.database.orm.Media.where({ id: fixture.media.id }).update({
+    await context.database.orm.public.Media.where({
+      id: fixture.media.id,
+    }).update({
       title: "Manual title",
       manualOverrides: JSON.stringify({
         title: "Scanned title",
@@ -158,7 +160,7 @@ test("manual media values resist canonical-copy refreshes", async () => {
     const { refreshCanonicalMediaFromCopies } =
       await import("../src/media-copies.js");
     await refreshCanonicalMediaFromCopies(context.database, fixture.media.id);
-    const media = await context.database.orm.Media.first({
+    const media = await context.database.orm.public.Media.first({
       id: fixture.media.id,
     });
     assert.equal(media?.title, "Manual title");

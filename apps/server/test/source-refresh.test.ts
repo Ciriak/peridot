@@ -5,9 +5,9 @@ import { createTestContext, waitForTask, type TestContext } from "./helpers.js";
 async function waitForScanCount(
   context: TestContext,
   expected: number,
-): Promise<Awaited<ReturnType<typeof context.database.orm.Task.all>>> {
+): Promise<Awaited<ReturnType<typeof context.database.orm.public.Task.all>>> {
   for (let attempt = 0; attempt < 500; attempt += 1) {
-    const scans = await context.database.orm.Task.where({
+    const scans = await context.database.orm.public.Task.where({
       kind: "library_scan",
     })
       .orderBy((task) => task.createdAt.asc())

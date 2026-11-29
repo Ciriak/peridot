@@ -9,7 +9,6 @@ import {
   type TaskStatus,
 } from "@peridot/contracts";
 import type { Database } from "./database.js";
-import { isDatabaseCorruption } from "./database-errors.js";
 import { summarizeError } from "./error-format.js";
 import {
   message,
@@ -400,7 +399,7 @@ export class TaskService {
 
   async initialize(): Promise<void> {
     const now = new Date();
-    const interrupted = await this.database.orm.Task.where({
+    const interrupted = await this.database.orm.public.Task.where({
       status: "running",
     }).updateAndCount({
       status: "interrupted",
@@ -431,7 +430,7 @@ export class TaskService {
       const initialStatus = input.initialStatus ?? "queued";
       const queued =
         initialStatus === "queued" && input.dedupe !== false
-          ? await this.database.orm.Task.where({
+          ? await this.database.orm.public.Task.where({
               kind: input.kind,
               status: "queued",
               forceRefresh,
@@ -442,7 +441,7 @@ export class TaskService {
       );
       if (duplicate) return duplicate;
 
-      const task = await this.database.orm.Task.create({
+      const task = await this.database.orm.public.Task.create({
         kind: input.kind,
         status: initialStatus,
         title,
@@ -471,7 +470,7 @@ export class TaskService {
   async hasActiveWork(): Promise<boolean> {
     return (
       (
-        await this.database.orm.Task.where((task) =>
+        await this.database.orm.public.Task.where((task) =>
           task.status.in([...ACTIVE_TASK_STATUSES]),
         ).aggregate((aggregate) => ({ count: aggregate.count() }))
       ).count > 0
@@ -480,11 +479,11 @@ export class TaskService {
 
   async list(status: "all" | "active" | "terminal"): Promise<TaskListResponse> {
     const [tasks, activeCount, queuedCount] = await Promise.all([
-      this.database.orm.Task.all(),
-      this.database.orm.Task.where((task) =>
+      this.database.orm.public.Task.all(),
+      this.database.orm.public.Task.where((task) =>
         task.status.in([...ACTIVE_TASK_STATUSES]),
       ).aggregate((aggregate) => ({ count: aggregate.count() })),
-      this.database.orm.Task.where({ status: "queued" }).aggregate(
+      this.database.orm.public.Task.where({ status: "queued" }).aggregate(
         (aggregate) => ({ count: aggregate.count() }),
       ),
     ]);
@@ -506,7 +505,7 @@ export class TaskService {
   }
 
   async get(id: string): Promise<TaskRow | null> {
-    return this.database.orm.Task.first({ id });
+    return this.database.orm.public.Task.first({ id });
   }
 
   async updateProgress(
@@ -532,7 +531,7 @@ export class TaskService {
     if (details) {
       update.details = JSON.stringify(normalizeTaskDetails(details));
     }
-    await this.database.orm.Task.where((task) =>
+    await this.database.orm.public.Task.where((task) =>
       task.status.in(["waiting", "running"]),
     )
       .where({ id })
@@ -545,7 +544,7 @@ export class TaskService {
     details?: readonly TaskDetailResponse[],
     payload?: TaskPayload | null,
   ): Promise<void> {
-    const promoted = await this.database.orm.Task.where({
+    const promoted = await this.database.orm.public.Task.where({
       id,
       status: "waiting",
     }).updateAndCount({
@@ -565,7 +564,10 @@ export class TaskService {
   }
 
   async discardWaiting(id: string): Promise<void> {
-    await this.database.orm.Task.where({ id, status: "waiting" }).delete();
+    await this.database.orm.public.Task.where({
+      id,
+      status: "waiting",
+    }).delete();
   }
 
   async complete(id: string, result: TaskExecutionResult = {}): Promise<void> {
@@ -573,7 +575,7 @@ export class TaskService {
       ? boundedText(result.failureSummary, MAX_FAILURE_SUMMARY_LENGTH)
       : null;
     const task = failureSummary
-      ? await this.database.orm.Task.first({ id })
+      ? await this.database.orm.public.Task.first({ id })
       : null;
     const update: {
       status: string;
@@ -605,7 +607,7 @@ export class TaskService {
         update.progressTotal = detailNumber(result.details, "progress.total");
       }
     }
-    await this.database.orm.Task.where({ id }).update(update);
+    await this.database.orm.public.Task.where({ id }).update(update);
     if (failureSummary) {
       this.logPublisher?.(
         "warn",
@@ -621,9 +623,9 @@ export class TaskService {
     status: "failed" | "interrupted" | "stopped" = "failed",
     messageDescriptor?: MessageDescriptor,
   ): Promise<void> {
-    const task = await this.database.orm.Task.first({ id });
+    const task = await this.database.orm.public.Task.first({ id });
     const summary = boundedText(failureSummary, MAX_FAILURE_SUMMARY_LENGTH);
-    await this.database.orm.Task.where({ id }).update({
+    await this.database.orm.public.Task.where({ id }).update({
       status,
       completedAt: new Date(),
       failureSummary: summary,
@@ -640,11 +642,11 @@ export class TaskService {
     id: string,
     failure: TaskExecutionError,
   ): Promise<void> {
-    const task = await this.database.orm.Task.first({ id });
+    const task = await this.database.orm.public.Task.first({ id });
     if (task?.status !== "running") return;
     if (failure.status === "failed" && task.retryCount < MAX_TASK_RETRIES) {
       const retryCount = task.retryCount + 1;
-      const retried = await this.database.orm.Task.where({
+      const retried = await this.database.orm.public.Task.where({
         id,
         status: "running",
       }).updateAndCount({
@@ -672,7 +674,7 @@ export class TaskService {
     }
     const summary = boundedText(failure.message, MAX_FAILURE_SUMMARY_LENGTH);
     const diagnostic = failure.cause ? summarizeError(failure.cause) : null;
-    const failed = await this.database.orm.Task.where({
+    const failed = await this.database.orm.public.Task.where({
       id,
       status: "running",
     }).updateAndCount({
@@ -700,7 +702,7 @@ export class TaskService {
     const task = await this.get(id);
     if (!task) return null;
     if (task.status === "queued") {
-      const removed = await this.database.orm.Task.where({
+      const removed = await this.database.orm.public.Task.where({
         id,
         status: "queued",
       }).deleteAndCount();
@@ -711,7 +713,7 @@ export class TaskService {
   }
 
   async stopForConnector(connectorId: string): Promise<TaskRow[]> {
-    const active = await this.database.orm.Task.where((task) =>
+    const active = await this.database.orm.public.Task.where((task) =>
       task.status.in([...ACTIVE_TASK_STATUSES]),
     ).all();
     const ids = active
@@ -724,13 +726,13 @@ export class TaskService {
 
   async prune(): Promise<void> {
     const cutoff = new Date(Date.now() - TERMINAL_TASK_AGE_MS);
-    const expired = await this.database.orm.Task.where((task) =>
+    const expired = await this.database.orm.public.Task.where((task) =>
       task.status.in([...TERMINAL_TASK_STATUSES]),
     )
       .where((task) => task.completedAt.lt(cutoff))
       .select("id")
       .all();
-    const excess = await this.database.orm.Task.where((task) =>
+    const excess = await this.database.orm.public.Task.where((task) =>
       task.status.in([...TERMINAL_TASK_STATUSES]),
     )
       .orderBy([(task) => task.completedAt.desc(), (task) => task.id.desc()])
@@ -739,7 +741,7 @@ export class TaskService {
       .all();
     const ids = [...new Set([...expired, ...excess].map((task) => task.id))];
     if (ids.length) {
-      await this.database.orm.Task.where((task) =>
+      await this.database.orm.public.Task.where((task) =>
         task.id.in(ids),
       ).deleteAndCount();
     }
@@ -760,13 +762,13 @@ export class TaskService {
   private async stopTasks(ids: readonly string[]): Promise<TaskRow[]> {
     const uniqueIds = [...new Set(ids)];
     if (!uniqueIds.length) return [];
-    const active = await this.database.orm.Task.where((task) =>
+    const active = await this.database.orm.public.Task.where((task) =>
       task.id.in(uniqueIds),
     )
       .where((task) => task.status.in([...ACTIVE_TASK_STATUSES]))
       .all();
     if (!active.length) {
-      return this.database.orm.Task.where((task) =>
+      return this.database.orm.public.Task.where((task) =>
         task.id.in(uniqueIds),
       ).all();
     }
@@ -776,7 +778,7 @@ export class TaskService {
     const failureMessage = serializeMessage(message("api.message.taskStopped"));
     await this.database.transaction(async (transaction) => {
       for (const task of active) {
-        await transaction.orm.Task.where({
+        await transaction.orm.public.Task.where({
           id: task.id,
           status: task.status,
         }).update({
@@ -799,7 +801,9 @@ export class TaskService {
     }
     this.kick();
     await Promise.all(completions);
-    return this.database.orm.Task.where((task) => task.id.in(uniqueIds)).all();
+    return this.database.orm.public.Task.where((task) =>
+      task.id.in(uniqueIds),
+    ).all();
   }
 
   private publishTask(id: string, immediate = false) {
@@ -822,7 +826,7 @@ export class TaskService {
 
   private async emitTask(id: string) {
     if (!this.publisher) return;
-    const task = await this.database.orm.Task.first({ id });
+    const task = await this.database.orm.public.Task.first({ id });
     if (task) this.publisher(toTaskResponse(task));
   }
 
@@ -858,11 +862,11 @@ export class TaskService {
 
   private async hasRunnableTask(): Promise<boolean> {
     const queued = (
-      await this.database.orm.Task.where({ status: "queued" }).all()
+      await this.database.orm.public.Task.where({ status: "queued" }).all()
     ).sort(compareQueuedTasks);
     for (const task of queued) {
       if (!task.parentTaskId) return true;
-      const parent = await this.database.orm.Task.first({
+      const parent = await this.database.orm.public.Task.first({
         id: task.parentTaskId,
       });
       if (
@@ -878,7 +882,7 @@ export class TaskService {
   private async drain(): Promise<void> {
     while (!this.stopping) {
       const queued = (
-        await this.database.orm.Task.where({ status: "queued" }).all()
+        await this.database.orm.public.Task.where({ status: "queued" }).all()
       ).sort(compareQueuedTasks);
       let task: TaskRow | null = null;
       for (const candidate of queued) {
@@ -886,7 +890,7 @@ export class TaskService {
           task = candidate;
           break;
         }
-        const parent = await this.database.orm.Task.first({
+        const parent = await this.database.orm.public.Task.first({
           id: candidate.parentTaskId,
         });
         if (!parent) {
@@ -918,7 +922,7 @@ export class TaskService {
       }
       if (!task) return;
 
-      await this.database.orm.Task.where({
+      await this.database.orm.public.Task.where({
         id: task.id,
         status: "queued",
       }).update({
@@ -928,7 +932,9 @@ export class TaskService {
         progressTotal: null,
       });
       this.publishTask(task.id, true);
-      const running = await this.database.orm.Task.first({ id: task.id });
+      const running = await this.database.orm.public.Task.first({
+        id: task.id,
+      });
       if (!running || running.status !== "running") continue;
 
       const executor = this.executors.get(running.kind);
@@ -956,28 +962,17 @@ export class TaskService {
       });
       try {
         const result = await executor(running, this, controller.signal);
-        const current = await this.database.orm.Task.first({ id: running.id });
+        const current = await this.database.orm.public.Task.first({
+          id: running.id,
+        });
         if (current?.status === "running" && !this.stopping) {
           await this.complete(running.id, result ?? {});
         }
       } catch (error) {
-        let current: TaskRow | null;
-        try {
-          current = await this.database.orm.Task.first({ id: running.id });
-        } catch (lookupError) {
-          if (
-            isDatabaseCorruption(error) ||
-            isDatabaseCorruption(lookupError)
-          ) {
-            this.logPublisher?.(
-              "error",
-              `Database corruption while running task: ${running.title}. ${
-                summarizeError(lookupError) ?? "The task state is unreadable."
-              }`,
-            );
-          }
-          throw lookupError;
-        }
+        const current: TaskRow | null =
+          await this.database.orm.public.Task.first({
+            id: running.id,
+          });
         if (current?.status === "running" && !this.stopping) {
           const failure =
             error instanceof TaskExecutionError

@@ -4,7 +4,6 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
 import { DEFAULT_FILE_LOG_RETENTION_DAYS } from "@peridot/contracts";
-import { sqliteFilePath } from "./database.js";
 import { summarizeError } from "./error-format.js";
 
 const MAX_ENTRIES = 500;
@@ -360,6 +359,6 @@ export class ServerLogBuffer {
   }
 }
 
-export function serverLogFilePath(databaseUrl: string): string {
-  return path.join(path.dirname(sqliteFilePath(databaseUrl)), "peridot.log");
+export function serverLogFilePath(dataDirectory: string): string {
+  return path.join(dataDirectory, "peridot.log");
 }

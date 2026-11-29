@@ -18,14 +18,14 @@ import { readReleaseImportTaskPayload, readTaskPayload } from "../src/tasks.js";
 test("download clients can target integration library sources", async () => {
   const context = await createTestContext();
   try {
-    const source = await context.database.orm.LibrarySource.create({
+    const source = await context.database.orm.public.LibrarySource.create({
       kind: "jellyfin",
       name: "Jellyfin downloads",
       url: "http://jellyfin.test:8096",
       configuration: "{}",
       credentialCiphertext: "jellyfin-credential",
     });
-    const client = await context.database.orm.DownloadClient.create({
+    const client = await context.database.orm.public.DownloadClient.create({
       kind: "qbittorrent",
       name: "Downloads",
       url: "http://qbit.test:8080",
@@ -422,12 +422,12 @@ test("an external release indexes only its completed audio files", async (t) => 
   const ctx = await createTestContext();
   t.after(() => ctx.close());
   const headers = await createMemberSession(ctx);
-  const folderSource = await ctx.database.orm.LibrarySource.create({
+  const folderSource = await ctx.database.orm.public.LibrarySource.create({
     kind: "path",
     path: folder,
     position: 1,
   });
-  const jellyfinSource = await ctx.database.orm.LibrarySource.create({
+  const jellyfinSource = await ctx.database.orm.public.LibrarySource.create({
     kind: "jellyfin",
     name: "Jellyfin downloads",
     url: "http://jellyfin.test:8096",
@@ -692,7 +692,7 @@ test("an external release indexes only its completed audio files", async (t) => 
       url: importRoute + "/" + importTaskId,
       headers,
     });
-    const persistedImport = await ctx.database.orm.Task.first({
+    const persistedImport = await ctx.database.orm.public.Task.first({
       id: importTaskId,
     });
     assert.equal(
@@ -706,7 +706,7 @@ test("an external release indexes only its completed audio files", async (t) => 
     id = status.json().mediaIds[0];
   }
   assert.ok(id, "completed audio should be indexed");
-  const sourceCopies = await ctx.database.orm.MediaCopy.where({
+  const sourceCopies = await ctx.database.orm.public.MediaCopy.where({
     librarySourceId: folderSource.id,
   }).all();
   assert.deepEqual(
@@ -715,10 +715,10 @@ test("an external release indexes only its completed audio files", async (t) => 
     "files outside the completed torrent must not be scanned",
   );
   let metadataTask:
-    Awaited<ReturnType<typeof ctx.database.orm.Task.first>> | undefined;
+    Awaited<ReturnType<typeof ctx.database.orm.public.Task.first>> | undefined;
   for (let i = 0; i < 50 && metadataTask?.status !== "completed"; i++) {
     metadataTask = (
-      await ctx.database.orm.Task.where({
+      await ctx.database.orm.public.Task.where({
         kind: "metadata_enrichment",
         parentTaskId: importTaskId,
       }).all()
@@ -730,12 +730,12 @@ test("an external release indexes only its completed audio files", async (t) => 
   assert.equal(metadataTask?.status, "completed");
   assert.deepEqual(readTaskPayload(metadataTask!), [id]);
   assert.equal(
-    (await ctx.database.orm.Task.first({ id: importTaskId }))?.status,
+    (await ctx.database.orm.public.Task.first({ id: importTaskId }))?.status,
     "completed",
   );
   assert.equal(
     (
-      await ctx.database.orm.Task.where({
+      await ctx.database.orm.public.Task.where({
         kind: "catalog_projection",
         parentTaskId: importTaskId,
       }).all()
@@ -745,7 +745,7 @@ test("an external release indexes only its completed audio files", async (t) => 
   );
   assert.deepEqual(
     readReleaseImportTaskPayload(
-      (await ctx.database.orm.Task.first({ id: importTaskId }))!,
+      (await ctx.database.orm.public.Task.first({ id: importTaskId }))!,
     )?.paths,
     [importedRelativePath],
   );

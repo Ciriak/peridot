@@ -3,7 +3,7 @@ import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
-import { sqliteFilePath, type Database } from "./database.js";
+import type { Database } from "./database.js";
 import type {
   ArtworkTransformRequest,
   ArtworkTransformResponse,
@@ -33,8 +33,8 @@ function workerUrl(): URL {
   );
 }
 
-export function artworkCacheDirectory(databaseUrl: string): string {
-  return path.join(path.dirname(sqliteFilePath(databaseUrl)), "artwork");
+export function artworkCacheDirectory(dataDirectory: string): string {
+  return path.join(dataDirectory, "artwork");
 }
 
 export async function pruneReferencedArtwork(
@@ -42,8 +42,8 @@ export async function pruneReferencedArtwork(
   cache: ArtworkCache,
 ): Promise<number> {
   const [covers, portraits] = await Promise.all([
-    database.orm.Cover.select("hash").all(),
-    database.orm.ArtistImage.select("hash").all(),
+    database.orm.public.Cover.select("hash").all(),
+    database.orm.public.ArtistImage.select("hash").all(),
   ]);
   return cache.prune(
     new Set([...covers, ...portraits].map((artwork) => artwork.hash)),
@@ -59,8 +59,8 @@ export class ArtworkCache {
   private closed = false;
   private directoryReady: Promise<void> | null = null;
 
-  constructor(databaseUrl: string) {
-    this.directory = artworkCacheDirectory(databaseUrl);
+  constructor(dataDirectory: string) {
+    this.directory = artworkCacheDirectory(dataDirectory);
   }
 
   async store(data: Uint8Array): Promise<string> {

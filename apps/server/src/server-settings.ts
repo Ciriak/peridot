@@ -112,11 +112,11 @@ export async function ensureServerSettings(
   sourceRefresh: SourceRefreshSettings;
   fileLogging: FileLoggingSettings;
 }> {
-  let existing = await database.orm.ServerSetting.first({
+  let existing = await database.orm.public.ServerSetting.first({
     id: SERVER_SETTING_ID,
   });
   if (!existing) {
-    existing = await database.orm.ServerSetting.create({
+    existing = await database.orm.public.ServerSetting.create({
       id: SERVER_SETTING_ID,
       libraryRoot: seedLibraryRoot,
     });
@@ -147,7 +147,7 @@ export async function ensureServerSettings(
 export async function readScanWorkerSettings(
   database: Database,
 ): Promise<ScanWorkerSettings> {
-  const settings = await database.orm.ServerSetting.first({
+  const settings = await database.orm.public.ServerSetting.first({
     id: SERVER_SETTING_ID,
   });
   const workerCount = settings?.scanWorkerCount;
@@ -165,7 +165,7 @@ export async function readScanWorkerSettings(
 export async function readSourceRefreshSettings(
   database: Database,
 ): Promise<SourceRefreshSettings> {
-  const settings = await database.orm.ServerSetting.firstOrThrow({
+  const settings = await database.orm.public.ServerSetting.firstOrThrow({
     id: SERVER_SETTING_ID,
   });
   return {
@@ -179,7 +179,9 @@ export async function updateSourceRefreshSettings(
   input: UpdateServerSettingsRequest["sourceRefresh"] | undefined,
 ): Promise<SourceRefreshSettings> {
   const settings = validateSourceRefreshSettings(input);
-  await database.orm.ServerSetting.where({ id: SERVER_SETTING_ID }).update({
+  await database.orm.public.ServerSetting.where({
+    id: SERVER_SETTING_ID,
+  }).update({
     sourceRefreshEnabled: settings.enabled ? 1 : 0,
     sourceRefreshCron: settings.cron,
   });
@@ -189,7 +191,7 @@ export async function updateSourceRefreshSettings(
 export async function readFileLoggingSettings(
   database: Database,
 ): Promise<FileLoggingSettings> {
-  const settings = await database.orm.ServerSetting.firstOrThrow({
+  const settings = await database.orm.public.ServerSetting.firstOrThrow({
     id: SERVER_SETTING_ID,
   });
   return {
@@ -207,7 +209,9 @@ export async function updateFileLoggingSettings(
   input: UpdateServerSettingsRequest["fileLogging"] | undefined,
 ): Promise<FileLoggingSettings> {
   const settings = validateFileLoggingSettings(input);
-  await database.orm.ServerSetting.where({ id: SERVER_SETTING_ID }).update({
+  await database.orm.public.ServerSetting.where({
+    id: SERVER_SETTING_ID,
+  }).update({
     fileLoggingEnabled: settings.enabled ? 1 : 0,
     fileLogRetentionDays: settings.retentionDays,
   });
@@ -237,14 +241,14 @@ export async function updateServerSettings(
 
   await database.transaction(async (transaction) => {
     if (scanning) {
-      await transaction.orm.ServerSetting.where({
+      await transaction.orm.public.ServerSetting.where({
         id: SERVER_SETTING_ID,
       }).update({
         scanWorkerCount: scanning.workerCount,
       });
     }
     if (sourceRefresh) {
-      await transaction.orm.ServerSetting.where({
+      await transaction.orm.public.ServerSetting.where({
         id: SERVER_SETTING_ID,
       }).update({
         sourceRefreshEnabled: sourceRefresh.enabled ? 1 : 0,
@@ -252,7 +256,7 @@ export async function updateServerSettings(
       });
     }
     if (fileLogging) {
-      await transaction.orm.ServerSetting.where({
+      await transaction.orm.public.ServerSetting.where({
         id: SERVER_SETTING_ID,
       }).update({
         fileLoggingEnabled: fileLogging.enabled ? 1 : 0,

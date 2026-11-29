@@ -26,7 +26,7 @@ const text = (value: unknown) =>
 async function activeDestinationSource(db: Database, id: unknown) {
   const sourceId = text(id);
   if (!sourceId) return null;
-  const source = await db.orm.LibrarySource.first({
+  const source = await db.orm.public.LibrarySource.first({
     id: sourceId,
   });
   return source && !source.removedAt ? source : null;
@@ -35,7 +35,9 @@ async function activeDestinationSource(db: Database, id: unknown) {
 export async function importSettings(db: Database, input: DownloadLinkInput) {
   const downloadClientId = text(input.downloadClientId);
   if (downloadClientId) {
-    const client = await db.orm.DownloadClient.first({ id: downloadClientId });
+    const client = await db.orm.public.DownloadClient.first({
+      id: downloadClientId,
+    });
     const destination = await activeDestinationSource(
       db,
       client?.destinationSourceId,
@@ -76,7 +78,7 @@ export async function readClientConnections(
   db: Database,
   store: CredentialStore,
 ): Promise<Map<string, StoredDownloadClient>> {
-  const clients = await db.orm.DownloadClient.all();
+  const clients = await db.orm.public.DownloadClient.all();
   return new Map<string, StoredDownloadClient>(
     clients.map((c) => {
       const key = c.credentialCiphertext.startsWith(apiKeyPrefix);
@@ -105,7 +107,7 @@ export function registerDownloadClients(
   store: CredentialStore,
   connectors: ConnectorRegistry,
 ) {
-  const clients = db.orm.DownloadClient;
+  const clients = db.orm.public.DownloadClient;
   app.get(base, async () =>
     (await clients.all()).map(
       ({
@@ -260,7 +262,7 @@ export function registerDownloadClients(
   );
   app.delete<{ Params: { id: string } }>(base + "/:id", async (req, reply) => {
     const linked = (
-      await db.orm.ReleaseIndexer.where({
+      await db.orm.public.ReleaseIndexer.where({
         kind: "torznab",
         downloadClientId: req.params.id,
       })
@@ -269,7 +271,7 @@ export function registerDownloadClients(
     ).length
       ? true
       : (
-          await db.orm.ReleaseIndexer.where({ kind: "torznab" })
+          await db.orm.public.ReleaseIndexer.where({ kind: "torznab" })
             .where((source) => source.removedAt.isNull())
             .all()
         ).some(

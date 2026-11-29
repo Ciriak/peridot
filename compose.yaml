@@ -1,10 +1,39 @@
 name: peridot
 
 services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-peridotdb}
+      POSTGRES_USER: ${POSTGRES_USER:-peridot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-peridotpassword}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
   peridot:
     image: ghcr.io/ciriak/peridot:${PERIDOT_CHANNEL:-stable}
     restart: unless-stopped
     stop_grace_period: 45s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      PERIDOT_DATA_DIR: /data
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-peridotdb}
+      POSTGRES_USER: ${POSTGRES_USER:-peridot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-peridotpassword}
     ports:
       - "${PERIDOT_PORT:-17430}:17430"
     volumes:
@@ -13,3 +42,4 @@ services:
 
 volumes:
   peridot-data:
+  postgres-data:

@@ -403,7 +403,7 @@ async function createSpotifyMatcher(
   const identityMatches = new Map<string, Set<string>>(
     [...identities].map((identity) => [identity, new Set<string>()]),
   );
-  const copies = await database.orm.MediaCopy.select(
+  const copies = await database.orm.public.MediaCopy.select(
     "mediaId",
     "recordingIdentityKeys",
   ).all();
@@ -423,8 +423,8 @@ async function createSpotifyMatcher(
   const candidateIds = new Set<string>();
   for (let index = 0; index < titles.length; index += 400) {
     const batch = titles.slice(index, index + 400);
-    const projections = await database.orm.CatalogMedia.where((projection) =>
-      projection.normalizedTitle.in(batch),
+    const projections = await database.orm.public.CatalogMedia.where(
+      (projection) => projection.normalizedTitle.in(batch),
     ).all();
     for (const projection of projections) candidateIds.add(projection.id);
   }
@@ -433,7 +433,7 @@ async function createSpotifyMatcher(
   const ids = [...candidateIds];
   for (let index = 0; index < ids.length; index += 400) {
     mediaRows.push(
-      ...(await database.orm.Media.where((media) =>
+      ...(await database.orm.public.Media.where((media) =>
         media.id.in(ids.slice(index, index + 400)),
       ).all()),
     );
@@ -488,7 +488,7 @@ async function addPlaylistMediaToLikes(
   userId: string,
   playlistId: string,
 ): Promise<void> {
-  const items = await transaction.orm.PlaylistItem.where({
+  const items = await transaction.orm.public.PlaylistItem.where({
     playlistId,
   }).all();
   const mediaIds: string[] = [];
@@ -505,7 +505,7 @@ async function addPlaylistMediaToLikes(
           durationMs: item.snapshotDuration,
         })
       ).id;
-      await transaction.orm.PlaylistItem.where({ id: item.id }).update({
+      await transaction.orm.public.PlaylistItem.where({ id: item.id }).update({
         mediaId,
       });
     }
@@ -514,14 +514,14 @@ async function addPlaylistMediaToLikes(
   if (!mediaIds.length) return;
 
   const uniqueMediaIds = [...new Set(mediaIds)];
-  const existingLikes = await transaction.orm.MediaLike.where({ userId })
+  const existingLikes = await transaction.orm.public.MediaLike.where({ userId })
     .where((like) => like.mediaId.in(uniqueMediaIds))
     .select("mediaId")
     .all();
   const likedMediaIds = new Set(existingLikes.map((like) => like.mediaId));
   for (const mediaId of uniqueMediaIds) {
     if (likedMediaIds.has(mediaId)) continue;
-    await transaction.orm.MediaLike.create({ userId, mediaId });
+    await transaction.orm.public.MediaLike.create({ userId, mediaId });
   }
 }
 
@@ -559,19 +559,19 @@ async function importSourceResponse(
   database: Database,
   userId: string,
 ): Promise<SpotifyPlaylistImportResponse> {
-  const account = await database.orm.PlaylistAccount.first({
+  const account = await database.orm.public.PlaylistAccount.first({
     userId,
     kind: IMPORT_KIND,
   });
   if (!account) return { importedAt: null, playlists: [] };
 
-  const links = await database.orm.PlaylistLink.where({
+  const links = await database.orm.public.PlaylistLink.where({
     accountId: account.id,
   })
     .orderBy((link) => link.createdAt.asc())
     .all();
   const playlists = links.length
-    ? await database.orm.Playlist.where((playlist) =>
+    ? await database.orm.public.Playlist.where((playlist) =>
         playlist.id.in(links.map((link) => link.playlistId)),
       ).all()
     : [];
@@ -579,7 +579,7 @@ async function importSourceResponse(
     playlists.map((playlist) => [playlist.id, playlist]),
   );
   const items = links.length
-    ? await database.orm.PlaylistItem.where((item) =>
+    ? await database.orm.public.PlaylistItem.where((item) =>
         item.playlistId.in(links.map((link) => link.playlistId)),
       )
         .select("playlistId", "matchStatus")
@@ -728,18 +728,18 @@ export async function registerSpotifyPlaylistImportRoutes(
           }
 
           const counts = await database.transaction(async (transaction) => {
-            let account = await transaction.orm.PlaylistAccount.first({
+            let account = await transaction.orm.public.PlaylistAccount.first({
               userId,
               kind: IMPORT_KIND,
             });
-            account ??= await transaction.orm.PlaylistAccount.create({
+            account ??= await transaction.orm.public.PlaylistAccount.create({
               userId,
               kind: IMPORT_KIND,
               name: "Spotify",
               configuration: "{}",
               enabled: 1,
             });
-            const links = await transaction.orm.PlaylistLink.where({
+            const links = await transaction.orm.public.PlaylistLink.where({
               accountId: account.id,
             }).all();
             const linksByExternalId = new Map(
@@ -747,7 +747,7 @@ export async function registerSpotifyPlaylistImportRoutes(
             );
             const playlistIds = links.map((link) => link.playlistId);
             const playlists = playlistIds.length
-              ? await transaction.orm.Playlist.where((playlist) =>
+              ? await transaction.orm.public.Playlist.where((playlist) =>
                   playlist.id.in(playlistIds),
                 ).all()
               : [];
@@ -767,12 +767,12 @@ export async function registerSpotifyPlaylistImportRoutes(
                 : undefined;
               const now = new Date();
               if (!playlistRow) {
-                playlistRow = await transaction.orm.Playlist.create({
+                playlistRow = await transaction.orm.public.Playlist.create({
                   userId,
                   kind: "external",
                   name: playlist.title,
                 });
-                await transaction.orm.PlaylistLink.create({
+                await transaction.orm.public.PlaylistLink.create({
                   playlistId: playlistRow.id,
                   accountId: account.id,
                   externalPlaylistId: playlist.externalPlaylistId,
@@ -784,13 +784,13 @@ export async function registerSpotifyPlaylistImportRoutes(
                 });
                 addedPlaylistCount += 1;
               } else {
-                await transaction.orm.Playlist.where({
+                await transaction.orm.public.Playlist.where({
                   id: playlistRow.id,
                 }).update({
                   name: playlist.title,
                   updatedAt: now,
                 });
-                await transaction.orm.PlaylistLink.where({
+                await transaction.orm.public.PlaylistLink.where({
                   id: existingLink!.id,
                 }).update({
                   remoteVersion: playlist.contentHash,
@@ -800,9 +800,10 @@ export async function registerSpotifyPlaylistImportRoutes(
                 updatedPlaylistCount += 1;
               }
 
-              const previousItems = await transaction.orm.PlaylistItem.where({
-                playlistId: playlistRow.id,
-              }).all();
+              const previousItems =
+                await transaction.orm.public.PlaylistItem.where({
+                  playlistId: playlistRow.id,
+                }).all();
               const previousByIdentity = new Map(
                 previousItems.map((item) => [item.identityKey, item]),
               );
@@ -815,7 +816,7 @@ export async function registerSpotifyPlaylistImportRoutes(
                 .filter((item) => !incomingIdentities.has(item.identityKey))
                 .map((item) => item.id);
               if (removedItemIds.length) {
-                await transaction.orm.PlaylistItem.where((item) =>
+                await transaction.orm.public.PlaylistItem.where((item) =>
                   item.id.in(removedItemIds),
                 ).delete();
               }
@@ -851,11 +852,11 @@ export async function registerSpotifyPlaylistImportRoutes(
                   snapshotDuration: item.durationMs,
                 };
                 if (existingItem) {
-                  await transaction.orm.PlaylistItem.where({
+                  await transaction.orm.public.PlaylistItem.where({
                     id: existingItem.id,
                   }).update(itemValues);
                 } else {
-                  await transaction.orm.PlaylistItem.create({
+                  await transaction.orm.public.PlaylistItem.create({
                     playlistId: playlistRow.id,
                     identityKey: identity,
                     ...itemValues,
@@ -870,7 +871,7 @@ export async function registerSpotifyPlaylistImportRoutes(
                 );
               }
             }
-            await transaction.orm.PlaylistAccount.where({
+            await transaction.orm.public.PlaylistAccount.where({
               id: account.id,
             }).update({ updatedAt: new Date() });
             return {
@@ -926,12 +927,12 @@ export async function registerSpotifyPlaylistImportRoutes(
       }
       const userId = request.authenticatedUser!.id;
       const response = await exclusive(userId, async () => {
-        const account = await database.orm.PlaylistAccount.first({
+        const account = await database.orm.public.PlaylistAccount.first({
           userId,
           kind: IMPORT_KIND,
         });
         const link = account
-          ? await database.orm.PlaylistLink.first({
+          ? await database.orm.public.PlaylistLink.first({
               accountId: account.id,
               playlistId: request.params.playlistId,
             })
@@ -940,12 +941,12 @@ export async function registerSpotifyPlaylistImportRoutes(
 
         await database.transaction(async (transaction) => {
           if (typeof enabled === "boolean") {
-            await transaction.orm.PlaylistLink.where({
+            await transaction.orm.public.PlaylistLink.where({
               id: link.id,
             }).update({ enabled: enabled ? 1 : 0 });
           }
           if (typeof syncWithLikes === "boolean") {
-            await transaction.orm.PlaylistLink.where({
+            await transaction.orm.public.PlaylistLink.where({
               id: link.id,
             }).update({ syncWithLikes: syncWithLikes ? 1 : 0 });
             if (syncWithLikes) {
@@ -981,19 +982,21 @@ export async function registerSpotifyPlaylistImportRoutes(
     ): Promise<SpotifyPlaylistImportResponse | undefined> => {
       const userId = request.authenticatedUser!.id;
       const response = await exclusive(userId, async () => {
-        const account = await database.orm.PlaylistAccount.first({
+        const account = await database.orm.public.PlaylistAccount.first({
           userId,
           kind: IMPORT_KIND,
         });
         const link = account
-          ? await database.orm.PlaylistLink.first({
+          ? await database.orm.public.PlaylistLink.first({
               accountId: account.id,
               playlistId: request.params.playlistId,
             })
           : null;
         if (!link) return null;
 
-        await database.orm.Playlist.where({ id: link.playlistId }).delete();
+        await database.orm.public.Playlist.where({
+          id: link.playlistId,
+        }).delete();
         return importSourceResponse(database, userId);
       });
       if (!response) {
@@ -1015,21 +1018,21 @@ export async function registerSpotifyPlaylistImportRoutes(
     async (request, reply): Promise<void> => {
       const userId = request.authenticatedUser!.id;
       await exclusive(userId, async () => {
-        const account = await database.orm.PlaylistAccount.first({
+        const account = await database.orm.public.PlaylistAccount.first({
           userId,
           kind: IMPORT_KIND,
         });
         if (!account) return;
         await database.transaction(async (transaction) => {
-          const links = await transaction.orm.PlaylistLink.where({
+          const links = await transaction.orm.public.PlaylistLink.where({
             accountId: account.id,
           }).all();
           if (links.length) {
-            await transaction.orm.Playlist.where((playlist) =>
+            await transaction.orm.public.Playlist.where((playlist) =>
               playlist.id.in(links.map((link) => link.playlistId)),
             ).delete();
           }
-          await transaction.orm.PlaylistAccount.where({
+          await transaction.orm.public.PlaylistAccount.where({
             id: account.id,
           }).delete();
         });

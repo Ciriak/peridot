@@ -39,7 +39,7 @@ test("administrators can read server counts and the default source", async () =>
       fileLogging: {
         enabled: true,
         retentionDays: 5,
-        path: path.join(context.root, "peridot.log"),
+        path: path.join(context.dataDirectory, "peridot.log"),
       },
     });
 
@@ -181,23 +181,25 @@ test("administrators can add and remove path and url sources", async () => {
       headers: context.authorization,
     });
     assert.deepEqual(tracksAfterRemoval.json().items, []);
-    const retainedTrack = await context.database.orm.Media.where({
+    const retainedTrack = await context.database.orm.public.Media.where({
       id: removedTrack.id,
     }).first();
-    const retainedCopy = await context.database.orm.MediaCopy.first({
+    const retainedCopy = await context.database.orm.public.MediaCopy.first({
       mediaId: removedTrack.id,
     });
     assert.equal(retainedTrack?.available, 0);
     assert.equal(retainedCopy?.librarySourceId, createdSource.id);
     assert.equal(retainedCopy?.available, 0);
-    const retainedProjection = await context.database.orm.CatalogMedia.where({
-      id: removedTrack.id,
-    }).first();
+    const retainedProjection =
+      await context.database.orm.public.CatalogMedia.where({
+        id: removedTrack.id,
+      }).first();
     assert.equal(retainedProjection?.available, 0);
     assert.equal(retainedProjection?.sourceKind, "path");
-    const retainedSource = await context.database.orm.LibrarySource.where({
-      id: createdSource.id,
-    }).first();
+    const retainedSource =
+      await context.database.orm.public.LibrarySource.where({
+        id: createdSource.id,
+      }).first();
     assert.ok(retainedSource?.removedAt);
     assert.equal(retainedSource?.credentialCiphertext, null);
 
@@ -281,9 +283,11 @@ test("source removal preserves personal references and revives them when re-adde
     });
     assert.equal(added.statusCode, 201);
 
-    const source = await context.database.orm.LibrarySource.firstOrThrow({
-      path: context.libraryRoot,
-    });
+    const source = await context.database.orm.public.LibrarySource.firstOrThrow(
+      {
+        path: context.libraryRoot,
+      },
+    );
     const removed = await context.app.inject({
       method: "DELETE",
       url: `/api/admin/library-sources/${source.id}`,

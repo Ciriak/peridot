@@ -90,7 +90,9 @@ export class RealtimeHub {
     sessionId: string,
     user: UserResponse,
   ): Promise<RealtimeTicketResponse> {
-    const session = await this.database.orm.Session.first({ id: sessionId });
+    const session = await this.database.orm.public.Session.first({
+      id: sessionId,
+    });
     if (!session || session.expiresAt <= new Date()) {
       throw new Error("The authenticated session is no longer available.");
     }

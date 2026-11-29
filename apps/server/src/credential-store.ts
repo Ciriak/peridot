@@ -1,7 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { mkdir, open, readFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 const CREDENTIAL_KEY_BYTES = 32;
 const ENVELOPE_VERSION = "v1";
@@ -69,22 +68,8 @@ function decodeKey(value: string, source: string): Buffer {
   return key;
 }
 
-function databasePath(databaseUrl: string): string {
-  if (!databaseUrl.startsWith("file:")) {
-    throw new Error("DATABASE_URL must be a file: URL for SQLite");
-  }
-  if (databaseUrl.startsWith("file://")) {
-    return fileURLToPath(databaseUrl);
-  }
-  const value = decodeURIComponent(databaseUrl.slice("file:".length));
-  if (!value) {
-    throw new Error("DATABASE_URL must include a SQLite file path");
-  }
-  return path.resolve(value);
-}
-
-export function localCredentialKeyFile(databaseUrl: string): string {
-  return `${databasePath(databaseUrl)}.key`;
+export function localCredentialKeyFile(dataDirectory: string): string {
+  return path.join(dataDirectory, "credential.key");
 }
 
 async function readKeyFile(keyFile: string): Promise<string> {
@@ -155,7 +140,7 @@ export class CredentialStore {
 
   static async fromConfig(
     encodedKey: string | undefined,
-    databaseUrl: string,
+    dataDirectory: string,
     storedCredentials: readonly string[] | StoredCredentialCiphertexts = [],
   ): Promise<CredentialStore> {
     const groups: StoredCredentialCiphertexts = Array.isArray(storedCredentials)
@@ -184,12 +169,12 @@ export class CredentialStore {
         );
       }
       if (storedCredentialCount > 0) {
-        await writeLocalKey(localCredentialKeyFile(databaseUrl), encodedKey);
+        await writeLocalKey(localCredentialKeyFile(dataDirectory), encodedKey);
       }
       return store;
     }
 
-    const keyFile = localCredentialKeyFile(databaseUrl);
+    const keyFile = localCredentialKeyFile(dataDirectory);
     const localKey = await loadOrCreateLocalKey(
       keyFile,
       storedCredentialCount === 0,

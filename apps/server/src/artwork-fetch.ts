@@ -60,8 +60,8 @@ export async function hasPendingArtworkJobs(
   librarySourceId: string | null,
 ): Promise<boolean> {
   const query = librarySourceId
-    ? database.orm.ArtworkJob.where({ librarySourceId })
-    : database.orm.ArtworkJob;
+    ? database.orm.public.ArtworkJob.where({ librarySourceId })
+    : database.orm.public.ArtworkJob;
   const result = await query.aggregate((aggregate) => ({
     count: aggregate.count(),
   }));
@@ -81,7 +81,7 @@ export async function syncArtworkJobsInBatch(
 ): Promise<void> {
   if (!inputs.length) return;
   const copyIds = [...new Set(inputs.map((input) => input.copyId))];
-  const existingRows = await database.orm.ArtworkJob.where((job) =>
+  const existingRows = await database.orm.public.ArtworkJob.where((job) =>
     job.copyId.in(copyIds),
   ).all();
   const existingByCopyId = new Map(
@@ -130,12 +130,12 @@ export async function syncArtworkJobsInBatch(
     });
   }
   if (removeIds.length) {
-    await database.orm.ArtworkJob.where((job) =>
+    await database.orm.public.ArtworkJob.where((job) =>
       job.id.in(removeIds),
     ).deleteAndCount();
   }
   for (const update of updates) {
-    await database.orm.ArtworkJob.where({ id: update.id }).update({
+    await database.orm.public.ArtworkJob.where({ id: update.id }).update({
       librarySourceId: update.librarySourceId,
       externalCoverItemId: update.externalCoverItemId,
       externalCoverTag: update.externalCoverTag,
@@ -144,7 +144,9 @@ export async function syncArtworkJobsInBatch(
     });
   }
   if (creates.length) {
-    await database.execute(database.sql.ArtworkJob.insert(creates).build());
+    await database.execute(
+      database.sql.public.ArtworkJob.insert(creates).build(),
+    );
   }
 }
 
@@ -175,10 +177,10 @@ export class ArtworkService {
       throw new DOMException("The artwork task was stopped.", "AbortError");
     }
     const jobQuery = task.connectorId
-      ? this.database.orm.ArtworkJob.where({
+      ? this.database.orm.public.ArtworkJob.where({
           librarySourceId: task.connectorId,
         })
-      : this.database.orm.ArtworkJob;
+      : this.database.orm.public.ArtworkJob;
     const jobs = await jobQuery
       .orderBy([
         (job) => job.librarySourceId.asc(),
@@ -200,8 +202,9 @@ export class ArtworkService {
       };
     }
 
-    const sourceRows = await this.database.orm.LibrarySource.where((source) =>
-      source.id.in([...new Set(jobs.map((job) => job.librarySourceId))]),
+    const sourceRows = await this.database.orm.public.LibrarySource.where(
+      (source) =>
+        source.id.in([...new Set(jobs.map((job) => job.librarySourceId))]),
     ).all();
     const sources = new Map<string, ArtworkSource>();
     for (const source of sourceRows) {
@@ -313,7 +316,7 @@ export class ArtworkService {
         if (!updatedJobs) {
           throw new Error("Artwork no longer matches the catalog item.");
         }
-        await this.database.orm.ArtworkJob.where((job) =>
+        await this.database.orm.public.ArtworkJob.where((job) =>
           job.id.in(group.jobs.map((entry) => entry.id)),
         ).deleteAndCount();
       } catch (error) {
@@ -327,7 +330,9 @@ export class ArtworkService {
         failed += group.jobs.length;
         const attemptedAt = new Date();
         for (const job of group.jobs) {
-          await this.database.orm.ArtworkJob.where({ id: job.id }).update({
+          await this.database.orm.public.ArtworkJob.where({
+            id: job.id,
+          }).update({
             attemptCount: job.attemptCount + 1,
             lastAttemptAt: attemptedAt,
           });
@@ -413,10 +418,10 @@ export class ArtworkService {
 
   private async storeCover(cover: CoverImage): Promise<string> {
     const hash = await this.artworkCache.store(cover.data);
-    const existing = await this.database.orm.Cover.first({ hash });
+    const existing = await this.database.orm.public.Cover.first({ hash });
     const stored =
       existing ??
-      (await this.database.orm.Cover.create({
+      (await this.database.orm.public.Cover.create({
         hash,
       }));
     return stored.id;

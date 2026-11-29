@@ -1,6 +1,6 @@
 import path from "node:path";
 import { lstat, realpath } from "node:fs/promises";
-import { or } from "@prisma/orm-sqlite/orm-client";
+import { or } from "@prisma/orm-postgres/orm-client";
 import type { MediaTypeOrigin } from "@peridot/contracts";
 import { pruneReferencedArtwork, type ArtworkCache } from "./artwork-cache.js";
 import {
@@ -188,12 +188,6 @@ function positiveInteger(value: number | null | undefined): number | null {
     : null;
 }
 
-function scanFailureSummary(error: unknown): string {
-  return error instanceof Error && /database is locked/i.test(error.message)
-    ? "The local library database was busy during the scan. Try again."
-    : "The library scan failed while reading the configured root.";
-}
-
 function throwIfAborted(signal: AbortSignal): void {
   if (signal.aborted) {
     throw new DOMException("The library scan was stopped.", "AbortError");
@@ -375,12 +369,12 @@ export class LibraryScanner {
     signal: AbortSignal,
   ): Promise<PreparedFile> {
     throwIfAborted(signal);
-    const existing = await this.database.orm.MediaCopy.where({
+    const existing = await this.database.orm.public.MediaCopy.where({
       librarySourceId: file.sourceId,
       relativePath: file.relativePath,
     }).first();
     const media = existing
-      ? await this.database.orm.Media.first({ id: existing.mediaId })
+      ? await this.database.orm.public.Media.first({ id: existing.mediaId })
       : null;
     const fileUnchanged =
       existing?.fileSizeBytes === file.size &&
@@ -446,7 +440,7 @@ export class LibraryScanner {
       let requestedSource: LibrarySourceRow | undefined;
       const requestedSourceId = releaseImport?.sourceId ?? task.connectorId;
       if (requestedSourceId) {
-        const source = await this.database.orm.LibrarySource.first({
+        const source = await this.database.orm.public.LibrarySource.first({
           id: requestedSourceId,
         });
         if (
@@ -463,8 +457,8 @@ export class LibraryScanner {
         }
         requestedSource = source;
       }
-      const sourceQuery = this.database.orm.LibrarySource.where((source) =>
-        source.removedAt.isNull(),
+      const sourceQuery = this.database.orm.public.LibrarySource.where(
+        (source) => source.removedAt.isNull(),
       ).orderBy([
         (source) => source.position.asc(),
         (source) => source.createdAt.asc(),
@@ -734,7 +728,7 @@ export class LibraryScanner {
                   offset,
                   offset + IMPORT_BATCH_SIZE,
                 );
-                const catalogIds = await this.applyRemoteBatchWithRetry(
+                const catalogIds = await this.applyRemoteBatch(
                   batch,
                   source,
                   task.id,
@@ -769,7 +763,7 @@ export class LibraryScanner {
             pruneReferencedArtwork(this.database, this.artworkCache!),
           );
         }
-        const copyQuery = this.database.orm.MediaCopy.where({
+        const copyQuery = this.database.orm.public.MediaCopy.where({
           available: 1,
         }).where((copy) =>
           copy.librarySourceId.in(sources.map((source) => source.id)),
@@ -793,10 +787,12 @@ export class LibraryScanner {
               const mediaIds = new Set<string>();
               for (const copy of batch) {
                 mediaIds.add(copy.mediaId);
-                await transaction.orm.MediaCopy.where({ id: copy.id }).update({
+                await transaction.orm.public.MediaCopy.where({
+                  id: copy.id,
+                }).update({
                   available: 0,
                 });
-                await transaction.orm.ArtworkJob.where({
+                await transaction.orm.public.ArtworkJob.where({
                   copyId: copy.id,
                 }).deleteAndCount();
               }
@@ -822,7 +818,7 @@ export class LibraryScanner {
         const syncedAt = new Date();
         await withTiming(timings.database, async () => {
           for (const source of sources) {
-            await this.database.orm.LibrarySource.where({
+            await this.database.orm.public.LibrarySource.where({
               id: source.id,
             }).update({
               lastSyncedAt: syncedAt,
@@ -834,7 +830,7 @@ export class LibraryScanner {
       const sourceMediaIds = targetedImport
         ? [...processedMediaIds]
         : (
-            await this.database.orm.MediaCopy.where((copy) =>
+            await this.database.orm.public.MediaCopy.where((copy) =>
               copy.librarySourceId.in(sources.map((source) => source.id)),
             )
               .select("mediaId")
@@ -842,14 +838,14 @@ export class LibraryScanner {
           ).map((copy) => copy.mediaId);
       const musicMedia = targetedImport
         ? processedMediaIds.size
-          ? await this.database.orm.Media.where({
+          ? await this.database.orm.public.Media.where({
               available: 1,
               mediaType: "music",
             })
               .where((media) => media.id.in([...processedMediaIds]))
               .first()
           : null
-        : await this.database.orm.Media.where({
+        : await this.database.orm.public.Media.where({
             available: 1,
             mediaType: "music",
           })
@@ -925,14 +921,10 @@ export class LibraryScanner {
           error.messageDescriptor,
         );
       }
-      const databaseBusy =
-        error instanceof Error && /database is locked/i.test(error.message);
       throw new TaskExecutionError(
-        scanFailureSummary(error),
+        "The library scan failed while reading the configured root.",
         "failed",
-        message(
-          databaseBusy ? "api.message.databaseBusy" : "api.message.scanFailed",
-        ),
+        message("api.message.scanFailed"),
       );
     } finally {
       if (closeWorkersOnAbort) {
@@ -953,7 +945,7 @@ export class LibraryScanner {
     if (prepared.kind === "unchanged") {
       await withTiming(timings.database, () =>
         this.database.transaction(async (transaction) => {
-          await transaction.orm.MediaCopy.where({
+          await transaction.orm.public.MediaCopy.where({
             id: prepared.existing.id,
           }).update({
             available: 1,
@@ -1104,7 +1096,9 @@ export class LibraryScanner {
               existing.manualOverrides,
               copyData,
             );
-            await transaction.orm.MediaCopy.where({ id: existing.id }).update({
+            await transaction.orm.public.MediaCopy.where({
+              id: existing.id,
+            }).update({
               ...protectedWrite.values,
               manualOverrides: protectedWrite.manualOverrides,
             });
@@ -1116,8 +1110,8 @@ export class LibraryScanner {
       } else {
         const created = await withTiming(timings.database, () =>
           this.database.transaction(async (transaction) => {
-            const media = await transaction.orm.Media.create(mediaData);
-            await transaction.orm.MediaCopy.create({
+            const media = await transaction.orm.public.Media.create(mediaData);
+            await transaction.orm.public.MediaCopy.create({
               ...copyData,
               mediaId: media.id,
             });
@@ -1159,7 +1153,9 @@ export class LibraryScanner {
             lastSeenScanId: scanId,
           },
         );
-        await transaction.orm.MediaCopy.where({ id: existing.id }).update({
+        await transaction.orm.public.MediaCopy.where({
+          id: existing.id,
+        }).update({
           ...protectedWrite.values,
           manualOverrides: protectedWrite.manualOverrides,
         });
@@ -1171,8 +1167,7 @@ export class LibraryScanner {
         );
       });
     } catch {
-      // The file remains counted as an error if even the fallback write
-      // cannot acquire SQLite's write lock.
+      // The file remains counted as an error if even the fallback write fails.
     }
   }
 
@@ -1189,15 +1184,15 @@ export class LibraryScanner {
   ): Promise<void> {
     const primary = await refreshCanonicalMediaFromCopies(transaction, mediaId);
     const available = primary ? 1 : 0;
-    await transaction.orm.Media.where({ id: mediaId }).update({
+    await transaction.orm.public.Media.where({ id: mediaId }).update({
       available,
       catalogProjectionPending: 1,
     });
-    const projection = await transaction.orm.CatalogMedia.first({
+    const projection = await transaction.orm.public.CatalogMedia.first({
       id: mediaId,
     });
     if (projection) {
-      await transaction.orm.CatalogMedia.where({ id: mediaId }).update({
+      await transaction.orm.public.CatalogMedia.where({ id: mediaId }).update({
         available,
       });
     }
@@ -1214,7 +1209,7 @@ export class LibraryScanner {
   ): Promise<Set<string>> {
     throwIfAborted(signal);
     if (!items.length) return new Set();
-    const existingCopies = await this.database.orm.MediaCopy.where({
+    const existingCopies = await this.database.orm.public.MediaCopy.where({
       librarySourceId: source.source.id,
     })
       .where((copy) => copy.externalId.in(items.map((item) => item.externalId)))
@@ -1224,7 +1219,7 @@ export class LibraryScanner {
         copy.externalId ? [[copy.externalId, copy] as const] : [],
       ),
     );
-    const existingMedia = await this.database.orm.Media.where((media) =>
+    const existingMedia = await this.database.orm.public.Media.where((media) =>
       media.id.in([...new Set(existingCopies.map((copy) => copy.mediaId))]),
     ).all();
     const mediaById = new Map(existingMedia.map((media) => [media.id, media]));
@@ -1385,7 +1380,9 @@ export class LibraryScanner {
                 ...(coverId ? { coverId } : {}),
               },
             );
-            await transaction.orm.MediaCopy.where({ id: existing.id }).update({
+            await transaction.orm.public.MediaCopy.where({
+              id: existing.id,
+            }).update({
               ...protectedWrite.values,
               manualOverrides: protectedWrite.manualOverrides,
             });
@@ -1401,9 +1398,10 @@ export class LibraryScanner {
               changedMediaIds.add(mediaId);
             }
           } else {
-            const createdMedia = await transaction.orm.Media.create(mediaData);
+            const createdMedia =
+              await transaction.orm.public.Media.create(mediaData);
             mediaId = createdMedia.id;
-            const createdCopy = await transaction.orm.MediaCopy.create({
+            const createdCopy = await transaction.orm.public.MediaCopy.create({
               ...copyData,
               mediaId,
             });
@@ -1493,52 +1491,15 @@ export class LibraryScanner {
     return coverIds;
   }
 
-  private async applyRemoteBatchWithRetry(
-    items: readonly LibrarySourceTrackRecord[],
-    source: IntegrationSourceWork,
-    scanId: string,
-    counts: ScanCounts,
-    signal: AbortSignal,
-    timings: ScanTimings,
-  ): Promise<Set<string>> {
-    const initial = { ...counts };
-    for (let attempt = 0; attempt < 8; attempt += 1) {
-      throwIfAborted(signal);
-      try {
-        return await this.applyRemoteBatch(
-          items,
-          source,
-          scanId,
-          counts,
-          signal,
-          timings,
-        );
-      } catch (error) {
-        Object.assign(counts, initial);
-        if (
-          attempt === 7 ||
-          !(error instanceof Error) ||
-          !/database is locked/i.test(error.message)
-        ) {
-          throw error;
-        }
-        await new Promise<void>((resolve) =>
-          setTimeout(resolve, 50 * (attempt + 1)),
-        );
-      }
-    }
-    throw new Error("The remote batch could not be applied.");
-  }
-
   private async storeCover(cover: CoverImage | null): Promise<string | null> {
     if (!cover || !this.artworkCache) return null;
     try {
       const hash = await this.artworkCache.store(cover.data);
-      const existing = await this.database.orm.Cover.where({
+      const existing = await this.database.orm.public.Cover.where({
         hash,
       }).first();
       const stored =
-        existing ?? (await this.database.orm.Cover.create({ hash }));
+        existing ?? (await this.database.orm.public.Cover.create({ hash }));
       return stored.id;
     } catch {
       return null;
@@ -1546,7 +1507,7 @@ export class LibraryScanner {
   }
 
   private async removeUnusedCovers(): Promise<void> {
-    const tracks = await this.database.orm.Media.where((track) =>
+    const tracks = await this.database.orm.public.Media.where((track) =>
       track.coverId.isNotNull(),
     )
       .select("coverId")
@@ -1556,8 +1517,10 @@ export class LibraryScanner {
     ];
     await (
       coverIds.length
-        ? this.database.orm.Cover.where((cover) => cover.id.notIn(coverIds))
-        : this.database.orm.Cover.where((cover) => cover.id.isNotNull())
+        ? this.database.orm.public.Cover.where((cover) =>
+            cover.id.notIn(coverIds),
+          )
+        : this.database.orm.public.Cover.where((cover) => cover.id.isNotNull())
     ).deleteAndCount();
   }
 }

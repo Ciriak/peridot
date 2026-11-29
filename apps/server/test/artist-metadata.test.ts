@@ -285,7 +285,7 @@ test("force refresh deduplicates cached artist portraits", async () => {
       }),
     );
     await startScan(context);
-    const firstImages = await context.database.orm.ArtistImage.all();
+    const firstImages = await context.database.orm.public.ArtistImage.all();
     assert.equal(firstImages.length, 1);
 
     const refreshed = await context.app.inject({
@@ -296,7 +296,10 @@ test("force refresh deduplicates cached artist portraits", async () => {
     assert.equal(refreshed.statusCode, 202);
     const task = await waitForScan(context, refreshed.json().id);
     assert.equal(task.metadataStatus, "completed");
-    assert.equal((await context.database.orm.ArtistImage.all()).length, 1);
+    assert.equal(
+      (await context.database.orm.public.ArtistImage.all()).length,
+      1,
+    );
   } finally {
     await context.close();
   }
@@ -346,12 +349,16 @@ test("oversized artist portraits are rejected without losing the name match", as
     const scan = await startScan(context);
     assert.equal(scan.metadataStatus, "completed");
     assert.ok(scan.metadataFailureMessage);
-    const artist = await context.database.orm.ArtistMetadata.firstOrThrow({
-      externalArtistId: "artist-1",
-    });
+    const artist =
+      await context.database.orm.public.ArtistMetadata.firstOrThrow({
+        externalArtistId: "artist-1",
+      });
     assert.equal(artist.displayName, "Elliot Lake");
     assert.equal(artist.imageId, null);
-    assert.equal((await context.database.orm.ArtistImage.all()).length, 0);
+    assert.equal(
+      (await context.database.orm.public.ArtistImage.all()).length,
+      0,
+    );
   } finally {
     await context.close();
   }

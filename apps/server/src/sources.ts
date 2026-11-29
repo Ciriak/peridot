@@ -109,11 +109,13 @@ export async function ensureDefaultSource(
   database: Database,
   seedLibraryRoot: string,
 ): Promise<void> {
-  const { count } = await database.orm.LibrarySource.aggregate((aggregate) => ({
-    count: aggregate.count(),
-  }));
+  const { count } = await database.orm.public.LibrarySource.aggregate(
+    (aggregate) => ({
+      count: aggregate.count(),
+    }),
+  );
   if (count === 0) {
-    await database.orm.LibrarySource.create({
+    await database.orm.public.LibrarySource.create({
       kind: "path",
       path: seedLibraryRoot,
       position: 0,
@@ -125,7 +127,7 @@ export async function listSources(
   database: Database,
   removals?: SourceRemovalRegistry,
 ): Promise<LibrarySourceResponse[]> {
-  const sources = await database.orm.LibrarySource.where((source) =>
+  const sources = await database.orm.public.LibrarySource.where((source) =>
     source.removedAt.isNull(),
   )
     .orderBy([
@@ -136,13 +138,13 @@ export async function listSources(
   return Promise.all(
     sources.map(async (source) => {
       const [tracks, lastCompletedScan] = await Promise.all([
-        database.orm.MediaCopy.where({
+        database.orm.public.MediaCopy.where({
           librarySourceId: source.id,
           available: 1,
         }).aggregate((aggregate) => ({ count: aggregate.count() })),
         source.lastSyncedAt
           ? Promise.resolve(null)
-          : database.orm.Task.where({
+          : database.orm.public.Task.where({
               kind: "library_scan",
               status: "completed",
               connectorId: source.id,
@@ -186,8 +188,8 @@ export async function createSource(
     typeof value.name === "string" && value.name.trim()
       ? value.name.trim()
       : null;
-  const { count: position } = await database.orm.LibrarySource.where((source) =>
-    source.removedAt.isNull(),
+  const { count: position } = await database.orm.public.LibrarySource.where(
+    (source) => source.removedAt.isNull(),
   ).aggregate((aggregate) => ({ count: aggregate.count() }));
 
   if (kind === "path") {
@@ -200,13 +202,13 @@ export async function createSource(
     const resolved = await resolveDirectory(
       typeof value.path === "string" ? value.path : "",
     );
-    const duplicate = await database.orm.LibrarySource.first({
+    const duplicate = await database.orm.public.LibrarySource.first({
       kind: "path",
       path: resolved,
     });
     if (duplicate) {
       if (duplicate.removedAt) {
-        const restored = await database.orm.LibrarySource.where({
+        const restored = await database.orm.public.LibrarySource.where({
           id: duplicate.id,
         }).updateAndCount({
           name,
@@ -218,7 +220,9 @@ export async function createSource(
         });
         if (restored) {
           return toLibrarySourceResponse(
-            await database.orm.LibrarySource.firstOrThrow({ id: duplicate.id }),
+            await database.orm.public.LibrarySource.firstOrThrow({
+              id: duplicate.id,
+            }),
           );
         }
       }
@@ -227,7 +231,7 @@ export async function createSource(
         message("api.message.sourceFolderDuplicate"),
       );
     }
-    const source = await database.orm.LibrarySource.create({
+    const source = await database.orm.public.LibrarySource.create({
       kind,
       name,
       path: resolved,
@@ -262,13 +266,13 @@ export async function createSource(
     }
     throw error;
   }
-  const duplicate = await database.orm.LibrarySource.where({
+  const duplicate = await database.orm.public.LibrarySource.where({
     kind,
     sourceIdentity: validated.identity,
   }).first();
   if (duplicate) {
     if (duplicate.removedAt) {
-      const restored = await database.orm.LibrarySource.where({
+      const restored = await database.orm.public.LibrarySource.where({
         id: duplicate.id,
       }).updateAndCount({
         name: name || validated.name,
@@ -286,7 +290,9 @@ export async function createSource(
       });
       if (restored) {
         return toLibrarySourceResponse(
-          await database.orm.LibrarySource.firstOrThrow({ id: duplicate.id }),
+          await database.orm.public.LibrarySource.firstOrThrow({
+            id: duplicate.id,
+          }),
         );
       }
     }
@@ -295,7 +301,7 @@ export async function createSource(
       message("api.message.sourceIntegrationDuplicate"),
     );
   }
-  const source = await database.orm.LibrarySource.create({
+  const source = await database.orm.public.LibrarySource.create({
     kind,
     name: name || validated.name,
     url: validated.configuration.url ?? null,
@@ -374,7 +380,7 @@ export async function reorderSources(
       message("api.message.sourceOrderInvalid"),
     );
   }
-  const existing = await database.orm.LibrarySource.where((source) =>
+  const existing = await database.orm.public.LibrarySource.where((source) =>
     source.removedAt.isNull(),
   )
     .select("id")
@@ -392,7 +398,7 @@ export async function reorderSources(
   }
   await database.transaction(async (transaction) => {
     for (const [index, id] of ids.entries()) {
-      await transaction.orm.LibrarySource.where({ id }).update({
+      await transaction.orm.public.LibrarySource.where({ id }).update({
         position: index,
       });
     }
@@ -409,7 +415,9 @@ export interface PathSource {
 export async function getPathSources(
   database: Database,
 ): Promise<PathSource[]> {
-  const sources = await database.orm.LibrarySource.where({ kind: "path" })
+  const sources = await database.orm.public.LibrarySource.where({
+    kind: "path",
+  })
     .where((source) => source.removedAt.isNull())
     .all();
   return sources

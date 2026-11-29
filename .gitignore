@@ -35,6 +35,7 @@ coverage/
 generated/
 apps/server/artwork/
 apps/server/backups/
+apps/server/data/
 apps/android/dist-update/
 apps/android/*.zip
 .peridot/

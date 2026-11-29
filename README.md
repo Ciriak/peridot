@@ -21,18 +21,46 @@
 
 ## Install with Docker
 
-1. **Create a Compose file**
+1. **Create a Compose file and environment file**
 
-   Save this as `compose.yaml`.
+   Save this as `compose.yaml`. PostgreSQL stays private to the Compose network.
 
    ```yaml
    name: peridot
 
    services:
+     postgres:
+       image: postgres:17-alpine
+       restart: unless-stopped
+       environment:
+         POSTGRES_DB: ${POSTGRES_DB:-peridotdb}
+         POSTGRES_USER: ${POSTGRES_USER:-peridot}
+         POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-peridotpassword}
+       healthcheck:
+         test:
+           - CMD-SHELL
+           - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+         interval: 5s
+         timeout: 5s
+         retries: 12
+         start_period: 10s
+       volumes:
+         - "postgres-data:/var/lib/postgresql/data"
+
      peridot:
        image: "ghcr.io/ciriak/peridot:${PERIDOT_CHANNEL:-stable}"
        restart: unless-stopped
        stop_grace_period: 45s
+       depends_on:
+         postgres:
+           condition: service_healthy
+       environment:
+         PERIDOT_DATA_DIR: /data
+         POSTGRES_HOST: postgres
+         POSTGRES_PORT: "5432"
+         POSTGRES_DB: ${POSTGRES_DB:-peridotdb}
+         POSTGRES_USER: ${POSTGRES_USER:-peridot}
+         POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-peridotpassword}
        ports:
          - "17430:17430"
        volumes:
@@ -41,9 +69,24 @@
 
    volumes:
      peridot-data:
+     postgres-data:
    ```
 
-   *Note: `beta` and `dev` channels are also available*
+   Create `.env` beside the Compose file. Change the password before exposing
+   Peridot beyond a trusted local network.
+
+   ```sh
+   POSTGRES_DB=peridotdb
+   POSTGRES_USER=peridot
+   POSTGRES_PASSWORD=peridotpassword
+   PERIDOT_CHANNEL=stable
+   PERIDOT_PORT=17430
+   ```
+
+   `beta` and `dev` channels are also available.
+
+   Set `DATABASE_URL` to use an external PostgreSQL database instead of the
+   bundled `postgres` service.
 
 2. **Start it**
 
@@ -61,22 +104,21 @@
 
 Peridot checks the public GitHub repository automatically every six hours.
 Settings → Server shows when a newer image is available. To apply it, pull the
-new image and recreate the container:
+new images and recreate the services:
 
 ```sh
-docker compose pull peridot
-docker compose up -d peridot
+docker compose pull postgres peridot
+docker compose up -d
 ```
 
 Browser, desktop, and Android web assets update silently in the background
 without a GitHub sign-in.
 
-Pulling an image only downloads new image layers and does not touch the
-`/data` volume. The risky step is recreating the container while a scan or other
-task is still writing SQLite. Give Peridot at least 45 seconds to stop. The
-included Compose service sets `stop_grace_period: 45s`; managed deployments
-must configure the equivalent value. For a Coolify-generated service, ensure
-its service Compose contains:
+Pulling images does not touch the PostgreSQL or Peridot data volumes. Give
+Peridot at least 45 seconds to stop active work. The included Compose service
+sets `stop_grace_period: 45s`; managed deployments must configure the
+equivalent value. For a Coolify-generated service, ensure its service Compose
+contains:
 
 ```yaml
 services:
@@ -84,127 +126,87 @@ services:
     stop_grace_period: 45s
 ```
 
-Peridot applies committed database migrations automatically before the server
-starts after an image update. When migrations are pending, it first writes a
-consistent SQLite snapshot to the `backups` directory beside the database. The
-container path is `/data/backups`, and the three newest snapshots are retained.
-Artwork is normalized separately into `/data/artwork` as deduplicated WebP
-files, so migration snapshots contain only catalog metadata.
+Peridot applies committed database migrations before the server starts. A
+PostgreSQL migration run is transactional, so a failed migration is rolled back
+instead of partially updating the schema. Take a logical backup before updating
+a production deployment:
 
-If a migration fails, Peridot does not start the server. Review the container
-logs and keep the reported snapshot together with `peridot.db.key` or your
-configured `PERIDOT_CREDENTIAL_KEY`; provider credentials in database snapshots
-cannot be decrypted without the matching key. To roll back, stop the container,
-and replace the complete database state on the same `/data` volume: the
-snapshot, `peridot.db.key`, and no database files from the newer instance.
-Never restore only `peridot.db` while leaving its old `-wal`, `-shm`, or
-`-journal` sidecars beside it; those files belong to a different database
-generation and can make the restored SQLite file unreadable. Then run the
-previous Peridot image.
+```sh
+docker compose exec -T postgres \
+  sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > peridot.sql
+```
 
-Peridot checks SQLite integrity before startup and after migrations. A malformed
-database stops the container with an actionable error instead of serving API
-requests that all return HTTP 500. Use `PERIDOT_DB_INTEGRITY_CHECK=full` for the
-slower complete check or `off` only when intentionally bypassing the preflight.
-Normal shutdown checkpoints and truncates the WAL; the supplied Compose service
-allows 45 seconds for that cleanup before Docker stops the process.
-
-If requests return `database disk image is malformed`, stop Peridot and rebuild
-the SQLite file from its readable table data:
+Restore a backup while Peridot is stopped:
 
 ```sh
 docker compose stop peridot
-docker compose run --rm --no-deps --entrypoint pnpm peridot db:check
-docker compose run --rm --no-deps --entrypoint pnpm peridot db:recover -- --replace
+cat peridot.sql | docker compose exec -T postgres \
+  sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"'
 docker compose up -d peridot
 ```
 
-Recovery creates and fully verifies a new SQLite file, rebuilds every index from
-the readable table rows, and only then replaces the database. The malformed
-database and any WAL, SHM, or journal sidecars are retained in `/data/backups`.
-If a table page itself cannot be read, recovery stops and leaves the original
-database in place. Do not run recovery while the Peridot container is running,
-and make sure `/data` has enough free space for a second database.
+The PostgreSQL database lives in the `postgres-data` volume. `/data` continues
+to hold Peridot logs, artwork, and the credential-encryption key. Back up the
+database and `/data` together when provider credentials must remain decryptable.
 
-This Media and Connectors refactor is a pre-release schema reset. Existing
-Track/Source databases are not migrated. Back up the existing database, remove
-it from `/data`, and restart Peridot to initialize the new schema. Peridot will
-not delete or recreate an old database automatically.
+This release uses a fresh PostgreSQL schema baseline. Existing SQLite catalog
+data is not imported automatically. Old SQLite files are left untouched, so
+they remain available if you need to return to a previous Peridot image.
 
-Album covers and artist portraits are regenerated from their configured sources
-after upgrading to the external artwork cache. To reclaim old SQLite BLOB pages
-after a migration, stop the server and run:
-
-```sh
-docker compose stop peridot
-docker compose run --rm --no-deps --entrypoint pnpm peridot db:vacuum
-docker compose up -d peridot
-```
-
-The process requires free disk space at least 20% larger than the database.
-Vacuum refuses to run when SQLite integrity checks fail.
+Changing `POSTGRES_DB`, `POSTGRES_USER`, or `POSTGRES_PASSWORD` after the
+PostgreSQL volume has been initialized does not change the existing database
+credentials. Update the role and database explicitly, or use a new volume for a
+fresh installation.
 
 ## Features
 
-- ### 🗂️ Local-first catalog
-- ### 🛜 Offline play
-- ### 🧩 Automatic metadata association
-
-
-## 🚀 Coming soon
-
-- ### 🔄 Playlists import
-- ### ✨ AI suggestion *(But only if you want it !)*
+- Self-hosted catalog with music, audiobooks, podcast episodes, playlists,
+  likes, quick picks, metadata enrichment, and artwork caching.
+- Offline playback and saved downloads for web, desktop, and Android clients.
+- Trusted built-in connectors for local folders, Jellyfin, Torznab, qBittorrent,
+  MusicBrainz, Discogs, and Spotify playlist exports.
 
 ## Concepts
 
-### Files, Data & Hosting
+### Files, data, and hosting
 
-Peridot do NOT host or download audio files by itself.
+Peridot does not host or download audio files by itself.
 
 ### Media
 
-<u>A media is **NOT** a file</u>
-
-Can be a music track, an audiobook or a podcast episode.
-
-A media can have multiple files associated to it (If provided from multiple data-source for example), if a data source is unreachable, another data-source can be used as a backup.
+A media item is not a file. It can be a music track, an audiobook, or a podcast
+episode. One media item can have multiple playable copies from different
+sources. If one source is unavailable, Peridot can use another copy.
 
 ### Library source
 
-A reachable location that provide the raw audio files for medias
+A reachable location that provides raw audio files, such as a local folder or a
+Jellyfin library.
 
 ### Download client
 
-An external client that can be used to download files, a BitTorrent client for example.
-
-Download clients are **NOT** data source.
-
-Each download client stores the library source where its completed files are imported. A client can be saved before its service is reachable; connection discovery and testing are optional.
+An external transfer client, such as qBittorrent. Download clients are not
+library sources. Each client stores the destination library source for files it
+completes.
 
 ### Metadata provider
 
-An external metadata source that can provide additional data about a media (artists, albums, cover art...)
+An external service that supplies metadata such as artists, albums, releases,
+and artwork. Peridot supports MusicBrainz and Discogs with user-provided
+credentials.
 
 ### Connectors
 
-Various services that can be integrated into Peridot to provide additional fonctionnality (Torrent search, playlist sync...)
+Connectors are trusted built-ins with explicit roles:
 
-Connectors have explicit roles:
-
-- **Library source**: provides playable files, such as a folder or Jellyfin.
-- **Release indexer**: searches external releases, currently Torznab.
-- **Download client**: transfers a selected release, currently qBittorrent.
-- **Metadata provider**: enriches media with MusicBrainz or Discogs.
-- **Playlist account**: links and synchronizes a remote playlist. The contract
-  exists, but production playlist adapters are not included in this milestone.
-
-The settings sidebar keeps these roles separate with direct Library sources,
-Release indexers, Download clients, and Metadata providers destinations.
-Torznab is not a library source, and qBittorrent is not a media library.
+- Library source: folder and Jellyfin.
+- Release indexer: Torznab.
+- Download client: qBittorrent.
+- Metadata provider: MusicBrainz and Discogs.
+- Playlist imports: Spotify Exportify files.
 
 ### Tasks
 
-Internal tasks that are run by the Peridot instance, like media scanning, metadata sync...
-
-
+Durable tasks run scans, metadata matching, catalog projection, artwork
+retrieval, and release imports. Active and terminal task state is available in
+Settings → Tasks.

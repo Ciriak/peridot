@@ -124,7 +124,7 @@ function resolverError(error: unknown): MetadataProviderError {
 export async function listMetadataProviders(
   database: Database,
 ): Promise<MetadataProviderResponse[]> {
-  const providers = await database.orm.MetadataProvider.orderBy([
+  const providers = await database.orm.public.MetadataProvider.orderBy([
     (provider) => provider.position.asc(),
     (provider) => provider.createdAt.asc(),
   ]).all();
@@ -134,7 +134,7 @@ export async function listMetadataProviders(
 export async function orderedMetadataProviders(
   database: Database,
 ): Promise<MetadataProviderRow[]> {
-  return database.orm.MetadataProvider.where({ enabled: 1 })
+  return database.orm.public.MetadataProvider.where({ enabled: 1 })
     .orderBy([
       (provider) => provider.position.asc(),
       (provider) => provider.createdAt.asc(),
@@ -173,21 +173,22 @@ export async function ensureDefaultMetadataProvider(
   database: Pick<Database, "orm">,
   contact?: string,
 ): Promise<void> {
-  const existing = await database.orm.MetadataProvider.first({
+  const existing = await database.orm.public.MetadataProvider.first({
     kind: "musicbrainz",
   });
   if (existing) return;
 
   const admin = contact
     ? null
-    : await database.orm.User.first({ role: "admin" });
+    : await database.orm.public.User.first({ role: "admin" });
   const normalizedContact = (contact ?? admin?.email)?.trim();
   if (!normalizedContact) return;
 
-  const { count: position } = await database.orm.MetadataProvider.aggregate(
-    (aggregate) => ({ count: aggregate.count() }),
-  );
-  await database.orm.MetadataProvider.create({
+  const { count: position } =
+    await database.orm.public.MetadataProvider.aggregate((aggregate) => ({
+      count: aggregate.count(),
+    }));
+  await database.orm.public.MetadataProvider.create({
     kind: "musicbrainz",
     name: "MusicBrainz",
     accountLabel: null,
@@ -225,7 +226,7 @@ export async function createMetadataProvider(
       message("api.message.metadataProviderNameTooLong"),
     );
   }
-  const duplicate = await database.orm.MetadataProvider.first({
+  const duplicate = await database.orm.public.MetadataProvider.first({
     kind: resolver.definition.kind,
   });
   if (duplicate) {
@@ -273,12 +274,11 @@ export async function createMetadataProvider(
     const encryptedCredential = credential
       ? credentials.encrypt(credential)
       : null;
-    const { count: position } = await database.orm.MetadataProvider.aggregate(
-      (aggregate) => ({
+    const { count: position } =
+      await database.orm.public.MetadataProvider.aggregate((aggregate) => ({
         count: aggregate.count(),
-      }),
-    );
-    const provider = await database.orm.MetadataProvider.create({
+      }));
+    const provider = await database.orm.public.MetadataProvider.create({
       kind: resolver.definition.kind,
       name: suppliedName || metadataProviderName(resolver.definition.kind),
       accountLabel,
@@ -300,7 +300,7 @@ export async function updateMetadataProvider(
   id: string,
   body: unknown,
 ): Promise<MetadataProviderResponse | null> {
-  const provider = await database.orm.MetadataProvider.first({ id });
+  const provider = await database.orm.public.MetadataProvider.first({ id });
   if (!provider) return null;
   const value = (body ?? {}) as Partial<UpdateMetadataProviderRequest>;
   if (
@@ -369,7 +369,7 @@ export async function updateMetadataProvider(
         message("api.message.metadataProviderEnabledInvalid"),
       );
     }
-    await database.orm.MetadataProvider.where({ id }).update({
+    await database.orm.public.MetadataProvider.where({ id }).update({
       ...(value.enabled === undefined
         ? {}
         : { enabled: value.enabled ? 1 : 0 }),
@@ -377,7 +377,7 @@ export async function updateMetadataProvider(
       configuration: JSON.stringify(configuration),
       credentialCiphertext,
     });
-    const updated = await database.orm.MetadataProvider.first({ id });
+    const updated = await database.orm.public.MetadataProvider.first({ id });
     return updated ? toProviderResponse(updated) : null;
   } catch (error) {
     throw resolverError(error);
@@ -395,7 +395,8 @@ export async function reorderMetadataProviders(
       message("api.message.metadataProviderOrderInvalid"),
     );
   }
-  const providers = await database.orm.MetadataProvider.select("id").all();
+  const providers =
+    await database.orm.public.MetadataProvider.select("id").all();
   const existingIds = new Set(providers.map(({ id }) => id));
   if (
     ids.length !== existingIds.size ||
@@ -410,7 +411,7 @@ export async function reorderMetadataProviders(
   }
   await database.transaction(async (transaction) => {
     for (const [index, id] of ids.entries()) {
-      await transaction.orm.MetadataProvider.where({ id }).update({
+      await transaction.orm.public.MetadataProvider.where({ id }).update({
         position: index,
       });
     }

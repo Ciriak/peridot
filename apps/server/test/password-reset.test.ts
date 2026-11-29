@@ -29,7 +29,7 @@ test("owner-assisted recovery logs a one-time token and revokes existing session
     assert.equal(requested.body.includes(token), false);
 
     const pending =
-      await context.database.orm.PasswordResetToken.firstOrThrow();
+      await context.database.orm.public.PasswordResetToken.firstOrThrow();
     assert.equal(
       pending.tokenHash,
       createHash("sha256").update(token).digest("hex"),
@@ -61,7 +61,7 @@ test("owner-assisted recovery logs a one-time token and revokes existing session
     assert.equal(completed.statusCode, 204);
     assert.equal(
       (
-        await context.database.orm.PasswordResetToken.aggregate(
+        await context.database.orm.public.PasswordResetToken.aggregate(
           (aggregate) => ({ count: aggregate.count() }),
         )
       ).count,
@@ -139,7 +139,7 @@ test("expired recovery tokens are rejected without changing the password", async
     const token = logEntry.message.slice(
       "Password recovery token for admin@example.com: ".length,
     );
-    await context.database.orm.PasswordResetToken.where((reset) =>
+    await context.database.orm.public.PasswordResetToken.where((reset) =>
       reset.tokenHash.isNotNull(),
     ).update({ expiresAt: new Date(Date.now() - 1_000) });
 

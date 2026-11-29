@@ -21,8 +21,17 @@ Development web runs at http://localhost:17430. Nuxt proxies API traffic to a
 private Fastify listener on port 17431. A built deployment serves the web
 application, API, audio, and realtime traffic from one listener on port 17430.
 
-Set `DATABASE_URL` or `MUSIC_LIBRARY_PATH` to override the development database
-or default folder source.
+PostgreSQL runs through Compose. For host-run development, start the database
+with the loopback-only development override:
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml up -d postgres
+```
+
+`POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` default to
+`peridotdb`, `peridot`, and `peridotpassword`. Set `DATABASE_URL` for a complete
+connection-string override. `PERIDOT_DATA_DIR` controls the local artwork,
+credential-key, and log directory.
 
 ## Sentry configuration
 
@@ -49,8 +58,8 @@ The migration entrypoint initializes Sentry before database access. Fatal
 database migration, runtime configuration, and server startup failures are
 captured with `component`, `operation`, and process fields, then flushed for up
 to two seconds before the process exits. The same failures are appended as
-structured JSON records to `peridot.log` beside `DATABASE_URL`; this preserves
-the error chain and stack even when Sentry is disabled.
+structured JSON records to `peridot.log` under `PERIDOT_DATA_DIR`; this
+preserves the error chain and stack even when Sentry is disabled.
 
 Thrown Fastify errors and handled HTTP 5xx responses create Sentry issues.
 Terminal background task failures are also sent as handled Sentry issues. Only
@@ -67,7 +76,7 @@ and media masking remain enabled.
 ## Structure
 
 - `apps/web`: Nuxt 4 SPA/PWA client and TanStack Query cache.
-- `apps/server`: authenticated Fastify API, SQLite storage, scans, playback, and
+- `apps/server`: authenticated Fastify API, PostgreSQL storage, scans, playback, and
   realtime updates.
 - `apps/desktop`: Tauri 2 shell around the generated web client.
 - `apps/android`: Capacitor application with native Media3 playback.
@@ -444,14 +453,13 @@ pnpm db:validate
 pnpm build
 ```
 
-Server tests prepare an isolated database from the committed migration graph.
-The local development database may be rebuilt when a destructive schema change
-is explicitly accepted.
+Server tests create a migrated PostgreSQL template database and clone it for
+each isolated test context. `PERIDOT_TEST_DATABASE_URL` selects the PostgreSQL
+server used by the test harness.
 
-This pre-release schema reset has one baseline migration. Existing databases
-from the Track/Source schema are unsupported. Startup fails with an actionable
-error instead of deleting or recreating them. Back up the SQLite database,
-remove it manually, and restart to initialize the Media/connector schema.
+This database target has one PostgreSQL baseline migration. Existing SQLite
+catalog data is not imported. Old SQLite files are left untouched and can only
+be read by an older Peridot image.
 
 ## Database workflow
 
@@ -471,44 +479,22 @@ Review destructive operations before applying them. When data preservation is
 required, add an explicit transform in the rendered migration source and
 self-emit it before applying the migration.
 
-`pnpm db:check` runs SQLite's `quick_check`; pass `-- --full` to run
-`integrity_check`. `pnpm db:recover` creates a separate recovered database only
-when the source fails `quick_check`. It copies readable table rows, recreates
-the schema and indexes without traversing a malformed index, requires a full
-integrity check on the result, and leaves the source untouched. Use
-`-- --output <path>` to choose a different recovery file.
+`pnpm db:check` verifies the live PostgreSQL marker and schema against the
+emitted contract. Prisma applies a migration run in one PostgreSQL transaction,
+so failures roll back the complete run.
 
-With the server stopped, `pnpm db:recover -- --replace` archives the source
-database and its `-wal`, `-shm`, and `-journal` sidecars in the adjacent
-`backups` directory before installing the verified recovery. Recovery requires
-free disk space for a second database. If any application table cannot be read,
-the command fails without replacing or deleting the original. `pnpm db:vacuum`
-refuses malformed databases so it cannot hide the need for recovery.
+Image pulls do not modify the database volume. Container replacement still
+stops active scans and tasks, so every deployment controller must send
+`SIGTERM` and allow at least 45 seconds before `SIGKILL`. This repository's
+Compose file sets `stop_grace_period: 45s`; Coolify and other controllers that
+generate their own Compose file must set the same service option.
 
-Startup runs `quick_check` before migration status and again after applying
-migrations. Set `PERIDOT_DB_INTEGRITY_CHECK=full` for `integrity_check`, or
-`off` to bypass the check during deliberate diagnosis. The production image
-allows 120 seconds for initial health and the Compose service allows 45 seconds
-for graceful shutdown.
-
-Image pulls do not modify the database volume. Container replacement does, so
-every deployment controller must send `SIGTERM` and allow at least 45 seconds
-before `SIGKILL`. This repository's Compose file sets `stop_grace_period: 45s`;
-Coolify and other controllers that generate their own Compose file must set the
-same service option. Docker's default 10-second timeout is insufficient when a
-large scan is active.
-
-SQLite continuity is scoped to the complete `peridot.db`, `peridot.db-wal`,
-`peridot.db-shm`, and `peridot.db-journal` set. A backup snapshot is a standalone
-database; when restoring one, remove or archive every sidecar belonging to the
-current database before opening the snapshot. Never run two writable Peridot
-instances against the same data directory or place that directory on a network
-filesystem. Use local persistent storage with reliable `fsync` behavior.
-
-The server explicitly configures WAL mode, `synchronous=FULL`, full-sync
-checkpoints, a 15-second busy timeout, cell-size checking, and a bounded WAL.
-Owned database connections checkpoint with `TRUNCATE` after tasks stop during a
-graceful shutdown.
+PostgreSQL state lives in the `postgres-data` volume. Artwork, logs, and the
+credential-encryption key remain in `peridot-data` mounted at `/data`. Use
+`pg_dump` for logical backups and restore with `psql`. Keep `/data` and the
+database backup together when stored connector credentials must remain
+decryptable. Never change `POSTGRES_*` values and expect an initialized
+PostgreSQL volume to adopt them automatically.
 
 ### Discover and release imports
 

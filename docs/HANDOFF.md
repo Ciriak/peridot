@@ -1,5 +1,65 @@
 # Peridot handoff
 
+## PostgreSQL database target
+
+The server now uses Prisma 8's PostgreSQL target instead of SQLite.
+`compose.yaml` includes PostgreSQL 17 with private defaults for
+`POSTGRES_DB=peridotdb`, `POSTGRES_USER=peridot`, and
+`POSTGRES_PASSWORD=peridotpassword`; `compose.dev.yaml` provides a
+loopback-only port for host development.
+
+The contract has been regenerated, all ORM and SQL accessors use the
+PostgreSQL `public` namespace, and administrator media search uses
+case-insensitive `ilike`. The SQLite migration graph is replaced by one
+PostgreSQL baseline. SQLite WAL tuning, recovery, integrity checks, vacuum
+commands, and the pre-migration file snapshot path are removed. Logs, artwork,
+and credentials now derive from `PERIDOT_DATA_DIR` rather than the database
+URL.
+
+Tests use a migrated PostgreSQL template database and clone a unique database
+per test context. Startup media matching is disabled in generic test contexts
+so background backfill work does not race test assertions; scan-specific match
+work remains covered.
+
+Checks completed:
+
+- `pnpm --filter @peridot/server typecheck`
+- Focused PostgreSQL URL and migration tests
+- Focused health, realtime, settings, source, and task tests
+- Full server suite serially with 266 passing tests
+- `pnpm db:migrate` against Compose PostgreSQL
+- `pnpm db:check`
+- `pnpm db:validate`
+- `docker compose -f compose.yaml -f compose.dev.yaml config`
+- `pnpm format:check`
+- `pnpm lint`
+- `pnpm typecheck`
+- `pnpm build`
+- Local Docker image build
+- Built server and built container health checks against Compose PostgreSQL
+
+Known limits:
+
+- Existing SQLite catalog data is not converted.
+- Credentials are not decrypted without the matching `PERIDOT_DATA_DIR`
+  credential key or `PERIDOT_CREDENTIAL_KEY`.
+- Changing initialized PostgreSQL credentials requires an explicit database
+  role update or a new volume.
+- The workstation used Node 24.15.0, below the repository's supported 24.19
+  minimum. The normal parallel server run intermittently aborted the Jellyfin
+  file through that known Node loader bug; the file passed independently and
+  the complete suite passed with `--test-concurrency=1`. CI uses Node 24.22.3.
+
+Uncommitted changes:
+
+- PostgreSQL runtime, contract, migration baseline, Compose, CI, tests, and
+  documentation.
+
+Next:
+
+- Run the normal parallel server suite once on Node 24.22.3 to confirm the
+  environment-specific loader crash does not recur.
+
 ## Catalog link test assertions match placeholder-aware UI
 
 The album, artist, shared catalog-link, and collection context-menu tests now

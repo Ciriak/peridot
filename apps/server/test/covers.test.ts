@@ -36,7 +36,7 @@ test("embedded artwork is deduplicated and served through a signed URL", async (
     await startScan(context);
     assert.equal(
       (
-        await context.database.orm.Cover.aggregate((aggregate) => ({
+        await context.database.orm.public.Cover.aggregate((aggregate) => ({
           count: aggregate.count(),
         }))
       ).count,

@@ -90,10 +90,10 @@ test("structured error details remain visible in administrator logs", async () =
           msg: "Database operation failed",
           reqId: "req-42",
           err: {
-            type: "SqliteError",
-            message: "database disk image is malformed",
-            code: "SQLITE_CORRUPT",
-            stack: "SqliteError: database disk image is malformed\n    at open",
+            type: "PostgresError",
+            message: "connect ECONNREFUSED 127.0.0.1:5432",
+            code: "ECONNREFUSED",
+            stack: "PostgresError: connect ECONNREFUSED\n    at open",
           },
         })}\n`,
         (error) => {
@@ -109,7 +109,7 @@ test("structured error details remain visible in administrator logs", async () =
         {
           level: "error",
           message:
-            "Database operation failed SqliteError: database disk image is malformed (code SQLITE_CORRUPT) [requestId=req-42]",
+            "Database operation failed PostgresError: connect ECONNREFUSED 127.0.0.1:5432 (code ECONNREFUSED) [requestId=req-42]",
         },
       ],
     );

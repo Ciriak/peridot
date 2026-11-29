@@ -5,19 +5,21 @@ import { createTestContext } from "./helpers.js";
 async function countUsers(
   context: Awaited<ReturnType<typeof createTestContext>>,
 ): Promise<number> {
-  const result = await context.database.orm.User.aggregate((aggregate) => ({
-    count: aggregate.count(),
-  }));
+  const result = await context.database.orm.public.User.aggregate(
+    (aggregate) => ({
+      count: aggregate.count(),
+    }),
+  );
   return result.count;
 }
 
 test("an empty server requires one administrator and closes bootstrap afterward", async () => {
   const context = await createTestContext();
   try {
-    await context.database.orm.MetadataProvider.where((provider) =>
+    await context.database.orm.public.MetadataProvider.where((provider) =>
       provider.id.isNotNull(),
     ).deleteAndCount();
-    await context.database.orm.User.where((user) =>
+    await context.database.orm.public.User.where((user) =>
       user.id.isNotNull(),
     ).deleteAndCount();
     const status = await context.app.inject("/api/auth/status");
@@ -74,7 +76,7 @@ test("an empty server requires one administrator and closes bootstrap afterward"
       false,
     );
 
-    const stored = await context.database.orm.User.where({
+    const stored = await context.database.orm.public.User.where({
       normalizedDisplayName: "owner",
     }).firstOrThrow();
     assert.equal(stored.email, "owner@example.com");
@@ -82,9 +84,10 @@ test("an empty server requires one administrator and closes bootstrap afterward"
     assert.notEqual(stored.passwordHash, "a-secure-local-password");
     assert.equal(stored.role, "admin");
 
-    const provider = await context.database.orm.MetadataProvider.firstOrThrow({
-      kind: "musicbrainz",
-    });
+    const provider =
+      await context.database.orm.public.MetadataProvider.firstOrThrow({
+        kind: "musicbrainz",
+      });
     assert.deepEqual(JSON.parse(provider.configuration), {
       contact: "owner@example.com",
     });
@@ -177,7 +180,7 @@ test("users can only sign in with email and can inspect and revoke their session
 test("users can update their unique display name without ending their session", async () => {
   const context = await createTestContext();
   try {
-    await context.database.orm.User.create({
+    await context.database.orm.public.User.create({
       email: "member@example.com",
       displayName: "Alice",
       normalizedDisplayName: "alice",

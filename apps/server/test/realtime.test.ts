@@ -191,7 +191,7 @@ test("catalog events are constant-size revision markers", async () => {
 test("source removal emits a structural catalog event", async () => {
   const context = await createTestContext();
   try {
-    const source = await context.database.orm.LibrarySource.create({
+    const source = await context.database.orm.public.LibrarySource.create({
       kind: "path",
       path: context.libraryRoot,
       position: 20,

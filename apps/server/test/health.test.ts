@@ -12,10 +12,9 @@ import {
 import { prepareDevelopmentEnvironment } from "../src/dev-config.js";
 import { createTestContext } from "./helpers.js";
 
-test("health endpoint responds without database or external services", async () => {
+test("health endpoint responds without external services", async () => {
   const context = await createTestContext();
   try {
-    await context.database.close();
     const response = await context.app.inject({
       method: "GET",
       url: "/api/health",
@@ -34,11 +33,18 @@ test("server configuration validates storage and browser origins", async () => {
   const libraryRoot = path.join(root, "music");
   await mkdir(libraryRoot);
   try {
-    await assert.rejects(loadServerConfig({}), /DATABASE_URL is required/);
+    await assert.rejects(
+      loadServerConfig({}),
+      /MUSIC_LIBRARY_PATH is required/,
+    );
     const defaults = await loadServerConfig({
-      DATABASE_URL: "file:test.db",
       MUSIC_LIBRARY_PATH: libraryRoot,
     });
+    assert.equal(
+      defaults.databaseUrl,
+      "postgresql://peridot:peridotpassword@127.0.0.1:5432/peridotdb",
+    );
+    assert.equal(defaults.dataDirectory, path.resolve("data"));
     assert.deepEqual(defaults.webOrigins, [
       "http://127.0.0.1:17430",
       "http://localhost:17430",
@@ -47,25 +53,27 @@ test("server configuration validates storage and browser origins", async () => {
     ]);
     await assert.rejects(
       loadServerConfig({
-        DATABASE_URL: "file:test.db",
         MUSIC_LIBRARY_PATH: libraryRoot,
         PERIDOT_WEB_ORIGINS: "file:///invalid",
       }),
       /HTTP\(S\) origins/,
     );
     const config = await loadServerConfig({
-      DATABASE_URL: "file:test.db",
+      DATABASE_URL: "postgresql://custom:secret@db.example.com:5432/library",
       MUSIC_LIBRARY_PATH: libraryRoot,
       PERIDOT_WEB_ORIGINS: "https://music.example.com",
     });
     assert.equal(config.libraryRoot, await realpath(libraryRoot));
+    assert.equal(
+      config.databaseUrl,
+      "postgresql://custom:secret@db.example.com:5432/library",
+    );
     assert.deepEqual(config.webOrigins, [
       "https://music.example.com",
       ...MOBILE_WEB_ORIGINS,
     ]);
 
     const desktop = await loadServerConfig({
-      DATABASE_URL: "file:test.db",
       MUSIC_LIBRARY_PATH: libraryRoot,
       PERIDOT_WEB_ORIGINS: "tauri://localhost",
     });
@@ -75,7 +83,6 @@ test("server configuration validates storage and browser origins", async () => {
     ]);
 
     const release = await loadServerConfig({
-      DATABASE_URL: "file:test.db",
       MUSIC_LIBRARY_PATH: libraryRoot,
       PERIDOT_UPDATE_CHANNEL: "stable",
       PERIDOT_BUILD_TAG: "v0.0.1",
@@ -88,14 +95,12 @@ test("server configuration validates storage and browser origins", async () => {
       currentCommit: "a".repeat(40),
     });
     const beta = await loadServerConfig({
-      DATABASE_URL: "file:test.db",
       MUSIC_LIBRARY_PATH: libraryRoot,
       PERIDOT_UPDATE_CHANNEL: "beta",
     });
     assert.equal(beta.updates?.channel, "beta");
     await assert.rejects(
       loadServerConfig({
-        DATABASE_URL: "file:test.db",
         MUSIC_LIBRARY_PATH: libraryRoot,
         PERIDOT_UPDATE_CHANNEL: "nightly",
       }),
@@ -221,15 +226,23 @@ test("development startup prepares local defaults without overriding configurati
       MUSIC_LIBRARY_PATH: defaultLibrary,
     };
     await prepareDevelopmentEnvironment(defaults);
-    assert.equal(defaults.DATABASE_URL, "file:./peridot.db");
+    assert.equal(defaults.PERIDOT_DATA_DIR, "./data");
+    assert.equal(defaults.POSTGRES_HOST, "127.0.0.1");
+    assert.equal(defaults.POSTGRES_PORT, "5432");
+    assert.equal(defaults.POSTGRES_DB, "peridotdb");
+    assert.equal(defaults.POSTGRES_USER, "peridot");
+    assert.equal(defaults.POSTGRES_PASSWORD, "peridotpassword");
     assert.equal(defaults.MUSIC_LIBRARY_PATH, defaultLibrary);
 
     const custom: NodeJS.ProcessEnv = {
-      DATABASE_URL: "file:custom.db",
+      DATABASE_URL: "postgresql://custom:secret@db:5432/library",
       MUSIC_LIBRARY_PATH: customLibrary,
     };
     await prepareDevelopmentEnvironment(custom);
-    assert.equal(custom.DATABASE_URL, "file:custom.db");
+    assert.equal(
+      custom.DATABASE_URL,
+      "postgresql://custom:secret@db:5432/library",
+    );
     assert.equal(custom.MUSIC_LIBRARY_PATH, customLibrary);
 
     const { stat } = await import("node:fs/promises");

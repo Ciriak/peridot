@@ -105,11 +105,11 @@ test("overview marks missing folder sources offline", async () => {
 test("overview includes metadata provider status without card details", async () => {
   const context = await createTestContext();
   try {
-    let provider = await context.database.orm.MetadataProvider.first({
+    let provider = await context.database.orm.public.MetadataProvider.first({
       kind: "musicbrainz",
     });
     if (!provider) {
-      provider = await context.database.orm.MetadataProvider.create({
+      provider = await context.database.orm.public.MetadataProvider.create({
         kind: "musicbrainz",
         name: "MusicBrainz",
         accountLabel: null,
@@ -145,10 +145,10 @@ test("overview counts the signed-in user's visible playlists", async () => {
   const context = await createTestContext();
   try {
     const member = await createMemberSession(context);
-    const user = await context.database.orm.User.firstOrThrow({
+    const user = await context.database.orm.public.User.firstOrThrow({
       email: "member@example.com",
     });
-    await context.database.orm.Playlist.create({
+    await context.database.orm.public.Playlist.create({
       userId: user.id,
       kind: "manual",
       name: "Favorites",
@@ -168,10 +168,12 @@ test("overview counts the signed-in user's visible playlists", async () => {
 test("overview includes sanitized download clients", async () => {
   const context = await createTestContext();
   try {
-    const source = await context.database.orm.LibrarySource.firstOrThrow({
-      kind: "path",
-    });
-    const client = await context.database.orm.DownloadClient.create({
+    const source = await context.database.orm.public.LibrarySource.firstOrThrow(
+      {
+        kind: "path",
+      },
+    );
+    const client = await context.database.orm.public.DownloadClient.create({
       kind: "qbittorrent",
       name: "Downloads",
       url: "http://qbit.local:8080/",
@@ -207,10 +209,12 @@ test("overview includes sanitized download clients", async () => {
 test("overview includes sanitized release indexers", async () => {
   const context = await createTestContext();
   try {
-    const source = await context.database.orm.LibrarySource.firstOrThrow({
-      kind: "path",
-    });
-    const client = await context.database.orm.DownloadClient.create({
+    const source = await context.database.orm.public.LibrarySource.firstOrThrow(
+      {
+        kind: "path",
+      },
+    );
+    const client = await context.database.orm.public.DownloadClient.create({
       kind: "qbittorrent",
       name: "Linked downloader",
       url: "http://qbit.local:8080/",
@@ -218,7 +222,7 @@ test("overview includes sanitized release indexers", async () => {
       credentialCiphertext: "private-password",
       destinationSourceId: source.id,
     });
-    const indexer = await context.database.orm.ReleaseIndexer.create({
+    const indexer = await context.database.orm.public.ReleaseIndexer.create({
       kind: "torznab",
       name: "Private Tracker",
       url: "http://indexer.local:9117/api",

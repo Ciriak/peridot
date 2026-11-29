@@ -12,7 +12,7 @@ import type {
   MediaType,
   MediaTypeOrigin,
 } from "@peridot/contracts";
-import { or, orderByField } from "@prisma/orm-sqlite/orm-client";
+import { or, orderByField } from "@prisma/orm-postgres/orm-client";
 import {
   normalizeOptionalArtistCredits,
   parseStoredArtistCredits,
@@ -424,7 +424,7 @@ async function assertCover(database: DatabaseClient, value: unknown) {
   if (typeof value !== "string") {
     throw new AdminMediaError("Cover ID must be text.");
   }
-  const cover = await database.orm.Cover.first({ id: value });
+  const cover = await database.orm.public.Cover.first({ id: value });
   if (!cover) throw new AdminMediaError("Cover not found.", 404);
 }
 
@@ -433,7 +433,9 @@ async function assertProvider(database: DatabaseClient, value: unknown) {
   if (typeof value !== "string") {
     throw new AdminMediaError("Metadata provider ID must be text.");
   }
-  const provider = await database.orm.MetadataProvider.first({ id: value });
+  const provider = await database.orm.public.MetadataProvider.first({
+    id: value,
+  });
   if (!provider) {
     throw new AdminMediaError("Metadata provider not found.", 404);
   }
@@ -446,7 +448,9 @@ async function loadMediaRows(
   const rows: MediaRow[] = [];
   for (const batch of chunks(ids)) {
     rows.push(
-      ...(await database.orm.Media.where((media) => media.id.in(batch)).all()),
+      ...(await database.orm.public.Media.where((media) =>
+        media.id.in(batch),
+      ).all()),
     );
   }
   return rows;
@@ -459,7 +463,7 @@ async function loadCopyRows(
   const rows: MediaCopyRow[] = [];
   for (const batch of chunks(mediaIds)) {
     rows.push(
-      ...(await database.orm.MediaCopy.where((copy) =>
+      ...(await database.orm.public.MediaCopy.where((copy) =>
         copy.mediaId.in(batch),
       ).all()),
     );
@@ -475,7 +479,7 @@ async function loadSources(
   const rows: LibrarySourceRow[] = [];
   for (const batch of chunks(ids)) {
     rows.push(
-      ...(await database.orm.LibrarySource.where((source) =>
+      ...(await database.orm.public.LibrarySource.where((source) =>
         source.id.in(batch),
       ).all()),
     );
@@ -491,10 +495,16 @@ async function usageForMedia(database: Database, mediaIds: readonly string[]) {
   if (!mediaIds.length) return { likes, plays, playlistItems, aliases };
   for (const batch of chunks(mediaIds)) {
     const [likeRows, playRows, playlistRows, aliasRows] = await Promise.all([
-      database.orm.MediaLike.where((row) => row.mediaId.in(batch)).all(),
-      database.orm.MediaPlayEvent.where((row) => row.mediaId.in(batch)).all(),
-      database.orm.PlaylistItem.where((row) => row.mediaId.in(batch)).all(),
-      database.orm.MediaAlias.where((row) => row.mediaId.in(batch)).all(),
+      database.orm.public.MediaLike.where((row) => row.mediaId.in(batch)).all(),
+      database.orm.public.MediaPlayEvent.where((row) =>
+        row.mediaId.in(batch),
+      ).all(),
+      database.orm.public.PlaylistItem.where((row) =>
+        row.mediaId.in(batch),
+      ).all(),
+      database.orm.public.MediaAlias.where((row) =>
+        row.mediaId.in(batch),
+      ).all(),
     ]);
     for (const row of likeRows)
       likes.set(row.mediaId, (likes.get(row.mediaId) ?? 0) + 1);
@@ -576,7 +586,7 @@ async function adminMediaItems(
   const sourceById = await loadSources(database, copyRows);
   const [usage, providerRows] = await Promise.all([
     usageForMedia(database, mediaIds),
-    database.orm.MetadataProvider.select("id", "name").all(),
+    database.orm.public.MetadataProvider.select("id", "name").all(),
   ]);
   const providerNames = new Map(
     providerRows.map((provider) => [provider.id, provider.name]),
@@ -714,7 +724,7 @@ export async function listAdminMedia(
   const queryText = input.query?.trim().slice(0, 200) ?? "";
   const pattern = `%${queryText}%`;
 
-  let query = database.orm.Media;
+  let query = database.orm.public.Media;
   if (
     input.mediaType &&
     ["music", "audiobook", "podcast"].includes(input.mediaType)
@@ -842,31 +852,31 @@ export async function listAdminMedia(
   if (queryText) {
     query = query.where((media) =>
       or(
-        media.id.like(pattern),
-        media.title.like(pattern),
-        media.artist.like(pattern),
-        media.artistCredits.like(pattern),
-        media.albumArtist.like(pattern),
-        media.album.like(pattern),
-        media.genres.like(pattern),
-        media.metadataTitle.like(pattern),
-        media.metadataArtist.like(pattern),
-        media.metadataAlbumArtist.like(pattern),
-        media.metadataAlbum.like(pattern),
-        media.metadataExternalTrackId.like(pattern),
-        media.metadataExternalReleaseId.like(pattern),
-        media.metadataProviderName.like(pattern),
-        media.manualOverrides.like(pattern),
+        media.id.ilike(pattern),
+        media.title.ilike(pattern),
+        media.artist.ilike(pattern),
+        media.artistCredits.ilike(pattern),
+        media.albumArtist.ilike(pattern),
+        media.album.ilike(pattern),
+        media.genres.ilike(pattern),
+        media.metadataTitle.ilike(pattern),
+        media.metadataArtist.ilike(pattern),
+        media.metadataAlbumArtist.ilike(pattern),
+        media.metadataAlbum.ilike(pattern),
+        media.metadataExternalTrackId.ilike(pattern),
+        media.metadataExternalReleaseId.ilike(pattern),
+        media.metadataProviderName.ilike(pattern),
+        media.manualOverrides.ilike(pattern),
         media.copies.some((copy) =>
           or(
-            copy.id.like(pattern),
-            copy.relativePath.like(pattern),
-            copy.title.like(pattern),
-            copy.artist.like(pattern),
-            copy.album.like(pattern),
-            copy.externalId.like(pattern),
-            copy.externalVersion.like(pattern),
-            copy.manualOverrides.like(pattern),
+            copy.id.ilike(pattern),
+            copy.relativePath.ilike(pattern),
+            copy.title.ilike(pattern),
+            copy.artist.ilike(pattern),
+            copy.album.ilike(pattern),
+            copy.externalId.ilike(pattern),
+            copy.externalVersion.ilike(pattern),
+            copy.manualOverrides.ilike(pattern),
           ),
         ),
       ),
@@ -945,7 +955,7 @@ export async function listAdminMedia(
       .all();
     pageIds = rows.map((row) => row.id);
   }
-  const mimeRows = await database.orm.MediaCopy.select("mimeType").all();
+  const mimeRows = await database.orm.public.MediaCopy.select("mimeType").all();
   const mimeTypes = [...new Set(mimeRows.map((row) => row.mimeType))].sort();
   return {
     items: await adminMediaItems(database, pageIds),
@@ -1047,7 +1057,7 @@ export async function createAdminMedia(
     );
   }
   values.manualOverrides = manualOverrides;
-  const media = await database.orm.Media.create(values as never);
+  const media = await database.orm.public.Media.create(values as never);
   return afterCatalogChange(database, catalog, media.id);
 }
 
@@ -1060,7 +1070,7 @@ export async function updateAdminMedia(
   expectedUpdatedAt: string,
 ): Promise<AdminMediaResponse> {
   assertKnownMediaField(field);
-  const media = await database.orm.Media.first({ id: mediaId });
+  const media = await database.orm.public.Media.first({ id: mediaId });
   if (!media) throw new AdminMediaError("Media not found.", 404);
   checkExpectedUpdatedAt(media, expectedUpdatedAt);
   if (field === "coverId") await assertCover(database, value);
@@ -1071,7 +1081,7 @@ export async function updateAdminMedia(
     field,
     current,
   );
-  await database.orm.Media.where({ id: mediaId }).update({
+  await database.orm.public.Media.where({ id: mediaId }).update({
     [field]: coerceMediaValue(field, value),
     manualOverrides,
   } as never);
@@ -1086,14 +1096,14 @@ export async function resetAdminMediaField(
   expectedUpdatedAt: string,
 ): Promise<AdminMediaResponse> {
   assertKnownMediaField(field);
-  const media = await database.orm.Media.first({ id: mediaId });
+  const media = await database.orm.public.Media.first({ id: mediaId });
   if (!media) throw new AdminMediaError("Media not found.", 404);
   checkExpectedUpdatedAt(media, expectedUpdatedAt);
   const reset = resetManualOverride(media.manualOverrides, field);
   if (!reset.changed) {
     throw new AdminMediaError("This field is not manually overridden.", 409);
   }
-  await database.orm.Media.where({ id: mediaId }).update({
+  await database.orm.public.Media.where({ id: mediaId }).update({
     [field]: reset.value,
     manualOverrides: reset.manualOverrides,
   } as never);
@@ -1105,9 +1115,9 @@ export async function deleteAdminMedia(
   catalog: CatalogService,
   mediaId: string,
 ): Promise<void> {
-  const media = await database.orm.Media.first({ id: mediaId });
+  const media = await database.orm.public.Media.first({ id: mediaId });
   if (!media) throw new AdminMediaError("Media not found.", 404);
-  await database.orm.Media.where({ id: mediaId }).delete();
+  await database.orm.public.Media.where({ id: mediaId }).delete();
   await catalog.reindexMedia(mediaId, "media-match");
   await catalog.flushChanges();
 }
@@ -1119,7 +1129,7 @@ async function assertCopyUnique(
   externalId: string | null,
   excludingCopyId?: string,
 ) {
-  const pathConflict = await database.orm.MediaCopy.first({
+  const pathConflict = await database.orm.public.MediaCopy.first({
     librarySourceId,
     relativePath,
   });
@@ -1131,7 +1141,7 @@ async function assertCopyUnique(
     );
   }
   if (externalId) {
-    const externalConflict = await database.orm.MediaCopy.first({
+    const externalConflict = await database.orm.public.MediaCopy.first({
       librarySourceId,
       externalId,
     });
@@ -1151,9 +1161,9 @@ export async function createAdminMediaCopy(
   mediaId: string,
   input: CreateAdminMediaCopyRequest,
 ): Promise<AdminMediaResponse> {
-  const media = await database.orm.Media.first({ id: mediaId });
+  const media = await database.orm.public.Media.first({ id: mediaId });
   if (!media) throw new AdminMediaError("Media not found.", 404);
-  const source = await database.orm.LibrarySource.first({
+  const source = await database.orm.public.LibrarySource.first({
     id: requiredText(input.librarySourceId, "Library source"),
   });
   if (!source) throw new AdminMediaError("Library source not found.", 404);
@@ -1226,7 +1236,7 @@ export async function createAdminMediaCopy(
   }
   values.manualOverrides = manualOverrides;
   await database.transaction(async (transaction) => {
-    await transaction.orm.MediaCopy.create(values as never);
+    await transaction.orm.public.MediaCopy.create(values as never);
     await refreshCanonicalMediaFromCopies(transaction, mediaId);
   });
   return afterCatalogChange(database, catalog, mediaId);
@@ -1242,7 +1252,10 @@ export async function updateAdminMediaCopy(
   expectedUpdatedAt: string,
 ): Promise<AdminMediaResponse> {
   assertKnownCopyField(field);
-  const copy = await database.orm.MediaCopy.first({ id: copyId, mediaId });
+  const copy = await database.orm.public.MediaCopy.first({
+    id: copyId,
+    mediaId,
+  });
   if (!copy) throw new AdminMediaError("File record not found.", 404);
   checkExpectedUpdatedAt(copy, expectedUpdatedAt);
   const coerced = coerceCopyValue(field, value);
@@ -1251,7 +1264,7 @@ export async function updateAdminMediaCopy(
   let externalId = copy.externalId;
   let sourceRemovedAt: Date | null | undefined;
   if (field === "librarySourceId") {
-    const source = await database.orm.LibrarySource.first({
+    const source = await database.orm.public.LibrarySource.first({
       id: String(coerced),
     });
     if (!source) throw new AdminMediaError("Library source not found.", 404);
@@ -1275,7 +1288,7 @@ export async function updateAdminMediaCopy(
     current,
   );
   await database.transaction(async (transaction) => {
-    await transaction.orm.MediaCopy.where({ id: copy.id }).update({
+    await transaction.orm.public.MediaCopy.where({ id: copy.id }).update({
       [field]: coerced,
       manualOverrides,
       ...(field === "librarySourceId"
@@ -1296,7 +1309,10 @@ export async function resetAdminMediaCopyField(
   expectedUpdatedAt: string,
 ): Promise<AdminMediaResponse> {
   assertKnownCopyField(field);
-  const copy = await database.orm.MediaCopy.first({ id: copyId, mediaId });
+  const copy = await database.orm.public.MediaCopy.first({
+    id: copyId,
+    mediaId,
+  });
   if (!copy) throw new AdminMediaError("File record not found.", 404);
   checkExpectedUpdatedAt(copy, expectedUpdatedAt);
   const reset = resetManualOverride(copy.manualOverrides, field);
@@ -1316,7 +1332,7 @@ export async function resetAdminMediaCopyField(
     );
   }
   await database.transaction(async (transaction) => {
-    await transaction.orm.MediaCopy.where({ id: copy.id }).update({
+    await transaction.orm.public.MediaCopy.where({ id: copy.id }).update({
       [field]: reset.value,
       manualOverrides: reset.manualOverrides,
     } as never);
@@ -1331,10 +1347,13 @@ export async function deleteAdminMediaCopy(
   mediaId: string,
   copyId: string,
 ): Promise<AdminMediaResponse> {
-  const copy = await database.orm.MediaCopy.first({ id: copyId, mediaId });
+  const copy = await database.orm.public.MediaCopy.first({
+    id: copyId,
+    mediaId,
+  });
   if (!copy) throw new AdminMediaError("File record not found.", 404);
   await database.transaction(async (transaction) => {
-    await transaction.orm.MediaCopy.where({ id: copy.id }).delete();
+    await transaction.orm.public.MediaCopy.where({ id: copy.id }).delete();
     await refreshCanonicalMediaFromCopies(transaction, mediaId);
   });
   return afterCatalogChange(database, catalog, mediaId);

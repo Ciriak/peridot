@@ -8,8 +8,7 @@ import { ArtworkCache } from "../src/artwork-cache.js";
 
 test("artwork cache stores one bounded webp file per content hash", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "peridot-artwork-cache-"));
-  const databasePath = path.join(root, "peridot.db").replaceAll("\\", "/");
-  const cache = new ArtworkCache(`file:${databasePath}`);
+  const cache = new ArtworkCache(root);
   try {
     const source = await sharp({
       create: {

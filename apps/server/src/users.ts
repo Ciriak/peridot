@@ -60,8 +60,8 @@ async function ensureUniqueIdentity(
   excludedId?: string,
 ) {
   const [emailOwner, displayNameOwner] = await Promise.all([
-    database.orm.User.first({ email }),
-    database.orm.User.first({ normalizedDisplayName }),
+    database.orm.public.User.first({ email }),
+    database.orm.public.User.first({ normalizedDisplayName }),
   ]);
   if (emailOwner && emailOwner.id !== excludedId) {
     throw new UserManagementError(
@@ -84,7 +84,7 @@ async function ensureUniqueIdentity(
 export async function listManagedUsers(
   database: Database,
 ): Promise<UserResponse[]> {
-  const users = await database.orm.User.orderBy((user) =>
+  const users = await database.orm.public.User.orderBy((user) =>
     user.normalizedDisplayName.asc(),
   ).all();
   return users.map(publicUser);
@@ -111,7 +111,7 @@ export async function createManagedUser(
       email,
       displayName.normalizedDisplayName,
     );
-    const user = await transaction.orm.User.create({
+    const user = await transaction.orm.public.User.create({
       email,
       ...displayName,
       passwordHash,
@@ -191,7 +191,7 @@ export async function updateManagedUser(
       : await hashPassword(value.password);
 
   return database.transaction(async (transaction) => {
-    const target = await transaction.orm.User.first({ id: userId });
+    const target = await transaction.orm.public.User.first({ id: userId });
     if (!target) {
       throw new UserManagementError(
         "User account not found.",
@@ -222,7 +222,7 @@ export async function updateManagedUser(
     );
 
     if (target.role === "admin" && role === "member") {
-      const admins = await transaction.orm.User.where({
+      const admins = await transaction.orm.public.User.where({
         role: "admin",
       }).aggregate((aggregate) => ({ count: aggregate.count() }));
       if (admins.count <= 1) {
@@ -241,27 +241,29 @@ export async function updateManagedUser(
       passwordHash !== undefined;
     const sessions =
       target.id !== actor.id && identityChanged
-        ? await transaction.orm.Session.where({ userId: target.id })
+        ? await transaction.orm.public.Session.where({ userId: target.id })
             .select("id")
             .all()
         : [];
 
-    await transaction.orm.User.where({ id: target.id }).update({
+    await transaction.orm.public.User.where({ id: target.id }).update({
       ...(email !== undefined ? { email } : {}),
       ...(displayName ?? {}),
       ...(role !== undefined ? { role } : {}),
       ...(passwordHash !== undefined ? { passwordHash } : {}),
     });
     if (sessions.length) {
-      await transaction.orm.Session.where({ userId: target.id }).delete();
+      await transaction.orm.public.Session.where({
+        userId: target.id,
+      }).delete();
     }
     if (identityChanged) {
-      await transaction.orm.PasswordResetToken.where({
+      await transaction.orm.public.PasswordResetToken.where({
         userId: target.id,
       }).delete();
     }
 
-    const updated = await transaction.orm.User.where({
+    const updated = await transaction.orm.public.User.where({
       id: target.id,
     }).firstOrThrow();
     return {
@@ -286,7 +288,7 @@ export async function deleteManagedUser(
   }
 
   return database.transaction(async (transaction) => {
-    const target = await transaction.orm.User.first({ id: userId });
+    const target = await transaction.orm.public.User.first({ id: userId });
     if (!target) {
       throw new UserManagementError(
         "User account not found.",
@@ -296,7 +298,7 @@ export async function deleteManagedUser(
       );
     }
     if (target.role === "admin") {
-      const admins = await transaction.orm.User.where({
+      const admins = await transaction.orm.public.User.where({
         role: "admin",
       }).aggregate((aggregate) => ({ count: aggregate.count() }));
       if (admins.count <= 1) {
@@ -308,12 +310,12 @@ export async function deleteManagedUser(
         );
       }
     }
-    const sessions = await transaction.orm.Session.where({
+    const sessions = await transaction.orm.public.Session.where({
       userId: target.id,
     })
       .select("id")
       .all();
-    await transaction.orm.User.where({ id: target.id }).delete();
+    await transaction.orm.public.User.where({ id: target.id }).delete();
     return sessions.map((session) => session.id);
   });
 }

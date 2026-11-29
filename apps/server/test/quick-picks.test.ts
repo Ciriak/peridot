@@ -251,7 +251,7 @@ test("play starts are authenticated, private, and persist across a restart", asy
       url: `/api/media/${available.id}/plays`,
       headers: context.authorization,
     });
-    const playCount = await context.database.orm.MediaPlayEvent.where({
+    const playCount = await context.database.orm.public.MediaPlayEvent.where({
       mediaId: available.id,
     }).aggregate((aggregate) => ({ count: aggregate.count() }));
     assert.equal(playCount.count, 2);
@@ -262,6 +262,7 @@ test("play starts are authenticated, private, and persist across a restart", asy
     await context.app.close();
     restartedApp = await buildApp({
       config: {
+        dataDirectory: context.dataDirectory,
         databaseUrl: context.databaseUrl,
         libraryRoot: context.libraryRoot,
         webOrigins: ["http://127.0.0.1:17430"],
@@ -295,13 +296,13 @@ test("play starts are authenticated, private, and persist across a restart", asy
 test("played playlists resolve to quick-pick cards for their owner", async () => {
   const context = await createTestContext();
   try {
-    const userId = (await context.database.orm.User.firstOrThrow()).id;
+    const userId = (await context.database.orm.public.User.firstOrThrow()).id;
     const trackValue = await createTrack(context, { title: "Playlist Song" });
-    const playlist = await context.database.orm.Playlist.create({
+    const playlist = await context.database.orm.public.Playlist.create({
       userId,
       name: "Deep focus",
     });
-    await context.database.orm.PlaylistItem.create({
+    await context.database.orm.public.PlaylistItem.create({
       playlistId: playlist.id,
       position: 1,
       identityKey: `catalog:${trackValue.id}`,
@@ -327,12 +328,12 @@ test("played playlists resolve to quick-pick cards for their owner", async () =>
     assert.equal(playlistPick.playlist.trackCount, 1);
     assert.equal(playlistPick.playlist.availableTrackCount, 1);
 
-    const account = await context.database.orm.PlaylistAccount.create({
+    const account = await context.database.orm.public.PlaylistAccount.create({
       userId,
       kind: "spotify-export",
       name: "Spotify",
     });
-    const link = await context.database.orm.PlaylistLink.create({
+    const link = await context.database.orm.public.PlaylistLink.create({
       playlistId: playlist.id,
       accountId: account.id,
       externalPlaylistId: "deep-focus",
@@ -341,7 +342,9 @@ test("played playlists resolve to quick-pick cards for their owner", async () =>
     });
     assert.deepEqual(await readQuickPicks(context), { items: [] });
 
-    await context.database.orm.PlaylistLink.where({ id: link.id }).update({
+    await context.database.orm.public.PlaylistLink.where({
+      id: link.id,
+    }).update({
       enabled: 1,
     });
     const visibleAgain = (await readQuickPicks(context)).items;
@@ -368,14 +371,14 @@ test("played playlists resolve to quick-pick cards for their owner", async () =>
 test("quick picks return at most eight mixed items", async () => {
   const context = await createTestContext();
   try {
-    const userId = (await context.database.orm.User.firstOrThrow()).id;
+    const userId = (await context.database.orm.public.User.firstOrThrow()).id;
     await Promise.all(
       Array.from({ length: 5 }, async (_, index) => {
         const trackValue = await createTrack(context, {
           title: `Track ${index + 1}`,
           album: `Album ${index + 1}`,
         });
-        await context.database.orm.MediaPlayEvent.create({
+        await context.database.orm.public.MediaPlayEvent.create({
           userId,
           mediaId: trackValue.id,
           playedAt: new Date(Date.now() - index * DAY_MS),

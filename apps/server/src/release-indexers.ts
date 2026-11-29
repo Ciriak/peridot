@@ -74,7 +74,7 @@ function hasApiKeyInUrl(value: string) {
 export async function listReleaseIndexers(
   db: Database,
 ): Promise<ReleaseIndexerListResponse> {
-  const rows = await db.orm.ReleaseIndexer.where((row) =>
+  const rows = await db.orm.public.ReleaseIndexer.where((row) =>
     row.removedAt.isNull(),
   )
     .orderBy([(row) => row.position.asc(), (row) => row.createdAt.asc()])
@@ -96,7 +96,7 @@ export function registerReleaseIndexers(
       try {
         let input = request.body;
         if (input?.id) {
-          const row = await db.orm.ReleaseIndexer.first({
+          const row = await db.orm.public.ReleaseIndexer.first({
             id: input.id,
             kind: "torznab",
           });
@@ -139,7 +139,7 @@ export function registerReleaseIndexers(
     try {
       connectors.require("torznab", "release-indexer");
       const validated = await prepareIndexer(request.body, db);
-      const existing = await db.orm.ReleaseIndexer.first({
+      const existing = await db.orm.public.ReleaseIndexer.first({
         kind: "torznab",
         sourceIdentity: validated.identity,
       });
@@ -151,7 +151,7 @@ export function registerReleaseIndexers(
           },
         });
       }
-      const { count } = await db.orm.ReleaseIndexer.where((row) =>
+      const { count } = await db.orm.public.ReleaseIndexer.where((row) =>
         row.removedAt.isNull(),
       ).aggregate((aggregate) => ({ count: aggregate.count() }));
       const data = {
@@ -169,10 +169,12 @@ export function registerReleaseIndexers(
         removedAt: null,
       };
       const row = existing
-        ? await db.orm.ReleaseIndexer.where({ id: existing.id })
+        ? await db.orm.public.ReleaseIndexer.where({ id: existing.id })
             .updateAndCount(data)
-            .then(() => db.orm.ReleaseIndexer.firstOrThrow({ id: existing.id }))
-        : await db.orm.ReleaseIndexer.create(data);
+            .then(() =>
+              db.orm.public.ReleaseIndexer.firstOrThrow({ id: existing.id }),
+            )
+        : await db.orm.public.ReleaseIndexer.create(data);
       return reply.code(201).send(response(row));
     } catch (error) {
       if (error instanceof LibrarySourceConnectorError) {
@@ -191,14 +193,14 @@ export function registerReleaseIndexers(
   app.put<{ Params: { id: string }; Body: ReleaseIndexerInput }>(
     base + "/:id/download-client",
     async (request, reply) => {
-      const row = await db.orm.ReleaseIndexer.first({
+      const row = await db.orm.public.ReleaseIndexer.first({
         id: request.params.id,
         kind: "torznab",
       });
       if (!row || row.removedAt) return reply.code(404).send();
       try {
         const settings = await importSettings(db, request.body);
-        await db.orm.ReleaseIndexer.where({ id: row.id }).update({
+        await db.orm.public.ReleaseIndexer.where({ id: row.id }).update({
           configuration: JSON.stringify({
             ...configuration(row.configuration),
             ...settings,
@@ -236,7 +238,7 @@ export function registerReleaseIndexers(
       }
       await db.transaction(async (transaction) => {
         for (const [index, id] of ids.entries()) {
-          await transaction.orm.ReleaseIndexer.where({ id }).update({
+          await transaction.orm.public.ReleaseIndexer.where({ id }).update({
             position: index,
           });
         }
@@ -248,9 +250,11 @@ export function registerReleaseIndexers(
   app.delete<{ Params: { id: string } }>(
     base + "/:id",
     async (request, reply) => {
-      const row = await db.orm.ReleaseIndexer.first({ id: request.params.id });
+      const row = await db.orm.public.ReleaseIndexer.first({
+        id: request.params.id,
+      });
       if (!row || row.removedAt) return reply.code(404).send();
-      await db.orm.ReleaseIndexer.where({ id: row.id }).update({
+      await db.orm.public.ReleaseIndexer.where({ id: row.id }).update({
         removedAt: new Date(),
         configuration: null,
         credentialCiphertext: null,

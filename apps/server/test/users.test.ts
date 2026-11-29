@@ -155,7 +155,7 @@ test("administrators can create, edit, promote, and delete user accounts", async
     assert.equal(deletedSession.statusCode, 401);
     assert.equal(
       (
-        await context.database.orm.Session.where({
+        await context.database.orm.public.Session.where({
           userId: created.json().id,
         }).aggregate((aggregate) => ({ count: aggregate.count() }))
       ).count,

@@ -1,5 +1,5 @@
 import { buildApp } from "./app.js";
-import { DEFAULT_PORT } from "./config.js";
+import { DEFAULT_PORT, resolveDataDirectory } from "./config.js";
 import { fileURLToPath } from "node:url";
 import { reportFatalFailure } from "./failure-reporting.js";
 import { serverLogFilePath } from "./server-log.js";
@@ -45,15 +45,7 @@ export async function startServer(
 ): Promise<boolean> {
   const buildApplication = dependencies.buildApp ?? buildApp;
   const reportFailure = dependencies.reportFailure ?? reportFatalFailure;
-  const logFilePath = (() => {
-    const databaseUrl = environment.DATABASE_URL;
-    if (!databaseUrl) return undefined;
-    try {
-      return serverLogFilePath(databaseUrl);
-    } catch {
-      return undefined;
-    }
-  })();
+  const logFilePath = serverLogFilePath(resolveDataDirectory(environment));
   const failureLogFile = logFilePath ? { logFilePath } : {};
   let runtime: ServerRuntimeOptions;
   try {
@@ -81,41 +73,11 @@ export async function startServer(
     app = null;
   }
 
-  function stopWithFailure(error: Error, message: string) {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    setImmediate(async () => {
-      try {
-        await closeApp();
-      } catch (closeError) {
-        await reportFailure(closeError, {
-          message: "Could not close the Peridot server after a fatal error.",
-          component: "server",
-          operation: "shutdown",
-          ...failureLogFile,
-        }).catch(() => undefined);
-      }
-      await reportFailure(error, {
-        message,
-        component: "database",
-        operation: "runtime",
-        ...failureLogFile,
-        fields: { host, port, serveWeb },
-      }).catch(() => undefined);
-      process.exit(1);
-    });
-  }
-
   async function buildAndListen() {
     app = await buildApplication({
       restartServer: requestRestart,
       enableSourceRefreshScheduler: true,
       enableUpdateCheckScheduler: true,
-      onDatabaseCorruption: (error) =>
-        stopWithFailure(
-          error,
-          "The Peridot server stopped because its SQLite database is corrupt.",
-        ),
       ...(serveWeb ? { webRoot } : {}),
     });
     await app.listen({ port, host });

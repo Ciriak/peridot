@@ -562,26 +562,26 @@ export class CatalogService {
   }
 
   async initialize(): Promise<number> {
-    const existing = await this.database.orm.CatalogState.first({
+    const existing = await this.database.orm.public.CatalogState.first({
       id: CATALOG_STATE_ID,
     });
     if (existing) {
       this.lastRevision = existing.revision;
       if (existing.projectionVersion < PROJECTION_VERSION) {
         const trackCount = (
-          await this.database.orm.Media.aggregate((aggregate) => ({
+          await this.database.orm.public.Media.aggregate((aggregate) => ({
             count: aggregate.count(),
           }))
         ).count;
         if (trackCount === 0) {
-          await this.database.orm.CatalogState.where({
+          await this.database.orm.public.CatalogState.where({
             id: CATALOG_STATE_ID,
           }).update({ projectionVersion: PROJECTION_VERSION });
         }
       }
       return existing.revision;
     }
-    const created = await this.database.orm.CatalogState.create({
+    const created = await this.database.orm.public.CatalogState.create({
       id: CATALOG_STATE_ID,
       revision: 0,
       projectionVersion: 0,
@@ -611,7 +611,7 @@ export class CatalogService {
   async rebuildAll(reason: CatalogChange["reason"] = "reset") {
     let offset = 0;
     while (!this.closing) {
-      const tracks = await this.database.orm.Media.orderBy((track) =>
+      const tracks = await this.database.orm.public.Media.orderBy((track) =>
         track.id.asc(),
       )
         .offset(offset)
@@ -627,7 +627,7 @@ export class CatalogService {
       if (tracks.length < BACKFILL_BATCH_SIZE) break;
     }
     if (this.closing) return;
-    await this.database.orm.CatalogState.where({
+    await this.database.orm.public.CatalogState.where({
       id: CATALOG_STATE_ID,
     }).update({ projectionVersion: PROJECTION_VERSION });
     this.pendingChangedCount += 1;
@@ -637,7 +637,7 @@ export class CatalogService {
 
   async revision(): Promise<number> {
     if (this.closing) return this.lastRevision;
-    const revision = await this.database.orm.CatalogState.first({
+    const revision = await this.database.orm.public.CatalogState.first({
       id: CATALOG_STATE_ID,
     });
     this.lastRevision = revision?.revision ?? this.lastRevision;
@@ -647,11 +647,11 @@ export class CatalogService {
   async hasPendingProjection(
     primaryLibrarySourceId: string | null = null,
   ): Promise<boolean> {
-    let query = this.database.orm.Media.where({
+    let query = this.database.orm.public.Media.where({
       catalogProjectionPending: 1,
     });
     if (primaryLibrarySourceId) {
-      const copies = await this.database.orm.MediaCopy.where({
+      const copies = await this.database.orm.public.MediaCopy.where({
         librarySourceId: primaryLibrarySourceId,
       })
         .select("mediaId")
@@ -668,11 +668,11 @@ export class CatalogService {
     tasks: TaskService,
     signal: AbortSignal,
   ): Promise<TaskExecutionResult> {
-    let scoped = this.database.orm.Media.where({
+    let scoped = this.database.orm.public.Media.where({
       catalogProjectionPending: 1,
     });
     if (task.connectorId) {
-      const copies = await this.database.orm.MediaCopy.where({
+      const copies = await this.database.orm.public.MediaCopy.where({
         librarySourceId: task.connectorId,
       })
         .select("mediaId")
@@ -690,11 +690,11 @@ export class CatalogService {
       if (signal.aborted) {
         throw new DOMException("Catalog projection was stopped.", "AbortError");
       }
-      let query = this.database.orm.Media.where({
+      let query = this.database.orm.public.Media.where({
         catalogProjectionPending: 1,
       });
       if (task.connectorId) {
-        const copies = await this.database.orm.MediaCopy.where({
+        const copies = await this.database.orm.public.MediaCopy.where({
           librarySourceId: task.connectorId,
         })
           .select("mediaId")
@@ -783,14 +783,14 @@ export class CatalogService {
       await this.database.transaction(async (transaction) => {
         const [mediaRows, primaries, previousRows, previousArtistLinks] =
           await Promise.all([
-            transaction.orm.Media.where((media) =>
+            transaction.orm.public.Media.where((media) =>
               media.id.in(uniqueIds),
             ).all(),
             primaryCopiesForMediaIds(transaction, uniqueIds),
-            transaction.orm.CatalogMedia.where((media) =>
+            transaction.orm.public.CatalogMedia.where((media) =>
               media.id.in(uniqueIds),
             ).all(),
-            transaction.orm.CatalogMediaArtist.where((link) =>
+            transaction.orm.public.CatalogMediaArtist.where((link) =>
               link.mediaId.in(uniqueIds),
             ).all(),
           ]);
@@ -923,19 +923,21 @@ export class CatalogService {
           }
         }
         if (removedMediaIds.length) {
-          await transaction.orm.CatalogMedia.where((media) =>
+          await transaction.orm.public.CatalogMedia.where((media) =>
             media.id.in(removedMediaIds),
           ).deleteAndCount();
         }
         if (mediaInserts.length) {
           await transaction.execute(
-            transaction.sql.CatalogMedia.insert(mediaInserts as never).build(),
+            transaction.sql.public.CatalogMedia.insert(
+              mediaInserts as never,
+            ).build(),
           );
         }
         for (const update of mediaUpdates) {
-          await transaction.orm.CatalogMedia.where({ id: update.id }).update(
-            update.values,
-          );
+          await transaction.orm.public.CatalogMedia.where({
+            id: update.id,
+          }).update(update.values);
         }
 
         const removedLinkIds: string[] = [];
@@ -963,19 +965,19 @@ export class CatalogService {
           }
         }
         if (removedLinkIds.length) {
-          await transaction.orm.CatalogMediaArtist.where((link) =>
+          await transaction.orm.public.CatalogMediaArtist.where((link) =>
             link.id.in(removedLinkIds),
           ).deleteAndCount();
         }
         if (artistLinksToCreate.length) {
           await transaction.execute(
-            transaction.sql.CatalogMediaArtist.insert(
+            transaction.sql.public.CatalogMediaArtist.insert(
               artistLinksToCreate,
             ).build(),
           );
         }
 
-        await transaction.orm.CatalogSearchTerm.where({
+        await transaction.orm.public.CatalogSearchTerm.where({
           entityType: "media",
         })
           .where((term) => term.entityId.in(uniqueIds))
@@ -1008,7 +1010,7 @@ export class CatalogService {
         }
         for (let offset = 0; offset < mediaTerms.length; offset += 200) {
           await transaction.execute(
-            transaction.sql.CatalogSearchTerm.insert(
+            transaction.sql.public.CatalogSearchTerm.insert(
               mediaTerms.slice(offset, offset + 200),
             ).build(),
           );
@@ -1016,7 +1018,7 @@ export class CatalogService {
 
         await this.refreshAlbumsWithDatabase(transaction, affectedAlbumIds);
         await this.refreshArtistsWithDatabase(transaction, affectedArtistIds);
-        await transaction.orm.Media.where((media) =>
+        await transaction.orm.public.Media.where((media) =>
           media.id.in(uniqueIds),
         ).updateAndCount({ catalogProjectionPending: 0 });
       });
@@ -1033,7 +1035,7 @@ export class CatalogService {
     const tracksByAlbumId = new Map<string, CatalogMediaRow[]>();
     for (let offset = 0; offset < ids.length; offset += 200) {
       const batch = ids.slice(offset, offset + 200);
-      const tracks = await database.orm.CatalogMedia.where((track) =>
+      const tracks = await database.orm.public.CatalogMedia.where((track) =>
         track.albumId.in(batch),
       ).all();
       for (const track of tracks) {
@@ -1044,12 +1046,12 @@ export class CatalogService {
       }
     }
 
-    await database.orm.CatalogSearchTerm.where({
+    await database.orm.public.CatalogSearchTerm.where({
       entityType: "album",
     })
       .where((term) => term.entityId.in(ids))
       .deleteAndCount();
-    const existing = await database.orm.CatalogAlbum.where((album) =>
+    const existing = await database.orm.public.CatalogAlbum.where((album) =>
       album.id.in(ids),
     ).all();
     const existingIds = new Set(existing.map((album) => album.id));
@@ -1084,23 +1086,23 @@ export class CatalogService {
       }
     }
     if (removedIds.length) {
-      await database.orm.CatalogAlbum.where((album) =>
+      await database.orm.public.CatalogAlbum.where((album) =>
         album.id.in(removedIds),
       ).deleteAndCount();
     }
     if (creates.length) {
       await database.execute(
-        database.sql.CatalogAlbum.insert(creates as never).build(),
+        database.sql.public.CatalogAlbum.insert(creates as never).build(),
       );
     }
     for (const update of updates) {
-      await database.orm.CatalogAlbum.where({ id: update.id }).update(
+      await database.orm.public.CatalogAlbum.where({ id: update.id }).update(
         update.values,
       );
     }
     for (let offset = 0; offset < terms.length; offset += 200) {
       await database.execute(
-        database.sql.CatalogSearchTerm.insert(
+        database.sql.public.CatalogSearchTerm.insert(
           terms.slice(offset, offset + 200),
         ).build(),
       );
@@ -1115,31 +1117,32 @@ export class CatalogService {
     if (!ids.length) return;
     for (let offset = 0; offset < ids.length; offset += 200) {
       const batch = ids.slice(offset, offset + 200);
-      const links = await database.orm.CatalogMediaArtist.where((link) =>
+      const links = await database.orm.public.CatalogMediaArtist.where((link) =>
         link.artistId.in(batch),
       ).all();
       const mediaIds = [...new Set(links.map((link) => link.mediaId))];
       const mediaRows = mediaIds.length
-        ? await database.orm.CatalogMedia.where((media) =>
+        ? await database.orm.public.CatalogMedia.where((media) =>
             media.id.in(mediaIds),
           ).all()
         : [];
       const mediaById = new Map(mediaRows.map((media) => [media.id, media]));
-      const existingArtists = await database.orm.CatalogArtist.where((artist) =>
-        artist.id.in(batch),
+      const existingArtists = await database.orm.public.CatalogArtist.where(
+        (artist) => artist.id.in(batch),
       ).all();
       const existingById = new Map(
         existingArtists.map((artist) => [artist.id, artist]),
       );
-      const metadataRows = await database.orm.ArtistMetadata.where((metadata) =>
-        metadata.artistId.in(batch),
+      const metadataRows = await database.orm.public.ArtistMetadata.where(
+        (metadata) => metadata.artistId.in(batch),
       ).all();
       const metadataById = new Map(
         metadataRows.map((metadata) => [metadata.artistId, metadata]),
       );
-      const existingAlbumLinks = await database.orm.CatalogArtistAlbum.where(
-        (link) => link.artistId.in(batch),
-      ).all();
+      const existingAlbumLinks =
+        await database.orm.public.CatalogArtistAlbum.where((link) =>
+          link.artistId.in(batch),
+        ).all();
       const existingAlbumLinksByArtist = new Map<
         string,
         typeof existingAlbumLinks
@@ -1170,7 +1173,7 @@ export class CatalogService {
         }
       }
 
-      await database.orm.CatalogSearchTerm.where({
+      await database.orm.public.CatalogSearchTerm.where({
         entityType: "artist",
       })
         .where((term) => term.entityId.in(batch))
@@ -1298,20 +1301,22 @@ export class CatalogService {
         }
       }
       if (removedArtistIds.length) {
-        await database.orm.CatalogArtistAlbum.where((link) =>
+        await database.orm.public.CatalogArtistAlbum.where((link) =>
           link.artistId.in(removedArtistIds),
         ).deleteAndCount();
-        await database.orm.CatalogArtist.where((artist) =>
+        await database.orm.public.CatalogArtist.where((artist) =>
           artist.id.in(removedArtistIds),
         ).deleteAndCount();
       }
       if (artistCreates.length) {
         await database.execute(
-          database.sql.CatalogArtist.insert(artistCreates as never).build(),
+          database.sql.public.CatalogArtist.insert(
+            artistCreates as never,
+          ).build(),
         );
       }
       for (const update of artistUpdates) {
-        await database.orm.CatalogArtist.where({ id: update.id }).update(
+        await database.orm.public.CatalogArtist.where({ id: update.id }).update(
           update.values,
         );
       }
@@ -1321,24 +1326,28 @@ export class CatalogService {
         termOffset += 200
       ) {
         await database.execute(
-          database.sql.CatalogSearchTerm.insert(
+          database.sql.public.CatalogSearchTerm.insert(
             artistTerms.slice(termOffset, termOffset + 200),
           ).build(),
         );
       }
       if (removedAlbumLinkIds.length) {
-        await database.orm.CatalogArtistAlbum.where((link) =>
+        await database.orm.public.CatalogArtistAlbum.where((link) =>
           link.id.in(removedAlbumLinkIds),
         ).deleteAndCount();
       }
       for (const update of updatedAlbumLinks) {
-        await database.orm.CatalogArtistAlbum.where({ id: update.id }).update({
+        await database.orm.public.CatalogArtistAlbum.where({
+          id: update.id,
+        }).update({
           trackCount: update.trackCount,
         });
       }
       if (createdAlbumLinks.length) {
         await database.execute(
-          database.sql.CatalogArtistAlbum.insert(createdAlbumLinks).build(),
+          database.sql.public.CatalogArtistAlbum.insert(
+            createdAlbumLinks,
+          ).build(),
         );
       }
     }
@@ -1350,7 +1359,7 @@ export class CatalogService {
     propagateAlbumIdentity: boolean,
     primaryCopyOverride?: RankedMediaCopy,
   ): Promise<void> {
-    const track = await this.database.orm.Media.first({ id: mediaId });
+    const track = await this.database.orm.public.Media.first({ id: mediaId });
     if (!track) {
       await this.removeTrackUnlocked(mediaId);
       return;
@@ -1378,7 +1387,7 @@ export class CatalogService {
       : null;
     const folderSiblings =
       album && !albumReleaseKey
-        ? await this.database.orm.CatalogMedia.where({
+        ? await this.database.orm.public.CatalogMedia.where({
             albumFolderKey,
             normalizedAlbum,
             mediaType: trackMediaType,
@@ -1391,21 +1400,22 @@ export class CatalogService {
         ),
       ),
     ];
-    const previous = await this.database.orm.CatalogMedia.first({
+    const previous = await this.database.orm.public.CatalogMedia.first({
       id: mediaId,
     });
-    const previousArtists = await this.database.orm.CatalogMediaArtist.where({
-      mediaId,
-    }).all();
+    const previousArtists =
+      await this.database.orm.public.CatalogMediaArtist.where({
+        mediaId,
+      }).all();
 
     if (previous) {
       for (const link of previousArtists) {
         await this.removeArtistContribution(link.artistId, previous, mediaId);
-        await this.database.orm.CatalogMediaArtist.where({
+        await this.database.orm.public.CatalogMediaArtist.where({
           id: link.id,
         }).delete();
       }
-      await this.database.orm.CatalogMedia.where({
+      await this.database.orm.public.CatalogMedia.where({
         id: mediaId,
       }).deleteAndCount();
       if (previous.albumId) {
@@ -1423,12 +1433,13 @@ export class CatalogService {
           storedMediaType(previous.mediaType),
         );
       }
-      const previousTerms = await this.database.orm.CatalogSearchTerm.where({
-        entityType: "media",
-        entityId: mediaId,
-      }).all();
+      const previousTerms =
+        await this.database.orm.public.CatalogSearchTerm.where({
+          entityType: "media",
+          entityId: mediaId,
+        }).all();
       for (const term of previousTerms) {
-        await this.database.orm.CatalogSearchTerm.where({
+        await this.database.orm.public.CatalogSearchTerm.where({
           id: term.id,
         }).delete();
       }
@@ -1473,7 +1484,10 @@ export class CatalogService {
       albumReleaseKey,
     };
 
-    await this.database.orm.CatalogMedia.create({ id: mediaId, ...values });
+    await this.database.orm.public.CatalogMedia.create({
+      id: mediaId,
+      ...values,
+    });
     await this.yieldCatalogWork();
 
     if (albumId && album) {
@@ -1491,12 +1505,13 @@ export class CatalogService {
           track.available ? effective.durationMs : null,
           track.available === 1,
         );
-        const artistLink = await this.database.orm.CatalogMediaArtist.first({
-          mediaId,
-          artistId,
-        });
+        const artistLink =
+          await this.database.orm.public.CatalogMediaArtist.first({
+            mediaId,
+            artistId,
+          });
         if (!artistLink) {
-          await this.database.orm.CatalogMediaArtist.create({
+          await this.database.orm.public.CatalogMediaArtist.create({
             mediaId,
             artistId,
           });
@@ -1536,7 +1551,7 @@ export class CatalogService {
   }
 
   private async clearProjectionPending(mediaId: string): Promise<void> {
-    await this.database.orm.Media.where({ id: mediaId }).update({
+    await this.database.orm.public.Media.where({ id: mediaId }).update({
       catalogProjectionPending: 0,
     });
   }
@@ -1549,7 +1564,7 @@ export class CatalogService {
     const affectedMediaIds = [
       ...new Set(
         (
-          await database.orm.MediaCopy.where({
+          await database.orm.public.MediaCopy.where({
             librarySourceId: primaryLibrarySourceId,
           })
             .select("mediaId")
@@ -1563,7 +1578,7 @@ export class CatalogService {
     let completed = 0;
 
     await onProgress?.(completed, total);
-    await database.orm.MediaCopy.where({
+    await database.orm.public.MediaCopy.where({
       librarySourceId: primaryLibrarySourceId,
     }).update({ available: 0 });
     for (
@@ -1575,8 +1590,8 @@ export class CatalogService {
         offset,
         offset + SOURCE_REMOVAL_BATCH_SIZE,
       );
-      const projections = await database.orm.CatalogMedia.where((track) =>
-        track.id.in(mediaIds),
+      const projections = await database.orm.public.CatalogMedia.where(
+        (track) => track.id.in(mediaIds),
       ).all();
       const availableProjectionIds = new Set(
         projections
@@ -1592,7 +1607,7 @@ export class CatalogService {
         }
       }
       if (availableProjectionIds.size) {
-        const artistLinks = await database.orm.CatalogMediaArtist.where(
+        const artistLinks = await database.orm.public.CatalogMediaArtist.where(
           (link) => link.mediaId.in([...availableProjectionIds]),
         ).all();
         for (const link of artistLinks) {
@@ -1609,18 +1624,18 @@ export class CatalogService {
           mediaId,
         );
         if (primary) {
-          await database.orm.Media.where({ id: mediaId }).update({
+          await database.orm.public.Media.where({ id: mediaId }).update({
             catalogProjectionPending: 0,
           });
-          await database.orm.CatalogMedia.where({ id: mediaId }).update({
+          await database.orm.public.CatalogMedia.where({ id: mediaId }).update({
             available: 1,
             sourceKind: parsedLibrarySourceKind(primary.source.kind),
           });
         } else {
-          await database.orm.Media.where({ id: mediaId }).update({
+          await database.orm.public.Media.where({ id: mediaId }).update({
             catalogProjectionPending: 0,
           });
-          await database.orm.CatalogMedia.where({ id: mediaId }).update({
+          await database.orm.public.CatalogMedia.where({ id: mediaId }).update({
             available: 0,
             albumId: null,
           });
@@ -1660,8 +1675,10 @@ export class CatalogService {
       const ids = batch.map(([id]) => id);
       const rows =
         table === "CatalogAlbum"
-          ? await database.orm.CatalogAlbum.where((row) => row.id.in(ids)).all()
-          : await database.orm.CatalogArtist.where((row) =>
+          ? await database.orm.public.CatalogAlbum.where((row) =>
+              row.id.in(ids),
+            ).all()
+          : await database.orm.public.CatalogArtist.where((row) =>
               row.id.in(ids),
             ).all();
       const byId = new Map(rows.map((row) => [row.id, row]));
@@ -1673,11 +1690,11 @@ export class CatalogService {
           row.availableTrackCount - count,
         );
         if (table === "CatalogAlbum") {
-          await database.orm.CatalogAlbum.where({ id }).update({
+          await database.orm.public.CatalogAlbum.where({ id }).update({
             availableTrackCount,
           });
         } else {
-          await database.orm.CatalogArtist.where({ id }).update({
+          await database.orm.public.CatalogArtist.where({ id }).update({
             availableTrackCount,
           });
         }
@@ -1690,21 +1707,22 @@ export class CatalogService {
   }
 
   private async removeTrackUnlocked(mediaId: string): Promise<void> {
-    const previous = await this.database.orm.CatalogMedia.first({
+    const previous = await this.database.orm.public.CatalogMedia.first({
       id: mediaId,
     });
-    const previousArtists = await this.database.orm.CatalogMediaArtist.where({
-      mediaId,
-    }).all();
+    const previousArtists =
+      await this.database.orm.public.CatalogMediaArtist.where({
+        mediaId,
+      }).all();
     for (const link of previousArtists) {
       if (previous) {
         await this.removeArtistContribution(link.artistId, previous, mediaId);
       }
-      await this.database.orm.CatalogMediaArtist.where({
+      await this.database.orm.public.CatalogMediaArtist.where({
         id: link.id,
       }).delete();
     }
-    await this.database.orm.CatalogMedia.where({
+    await this.database.orm.public.CatalogMedia.where({
       id: mediaId,
     }).deleteAndCount();
     if (previous?.albumId) {
@@ -1719,16 +1737,16 @@ export class CatalogService {
         storedMediaType(previous.mediaType),
       );
     }
-    const terms = await this.database.orm.CatalogSearchTerm.where({
+    const terms = await this.database.orm.public.CatalogSearchTerm.where({
       entityType: "media",
       entityId: mediaId,
     }).all();
     for (const term of terms) {
-      await this.database.orm.CatalogSearchTerm.where({
+      await this.database.orm.public.CatalogSearchTerm.where({
         id: term.id,
       }).delete();
     }
-    await this.database.orm.CatalogMedia.where({
+    await this.database.orm.public.CatalogMedia.where({
       id: mediaId,
     }).deleteAndCount();
   }
@@ -1739,7 +1757,7 @@ export class CatalogService {
     albumId: string,
     reason: CatalogChange["reason"],
   ): Promise<void> {
-    const siblings = await this.database.orm.CatalogMedia.where({
+    const siblings = await this.database.orm.public.CatalogMedia.where({
       albumFolderKey,
       normalizedAlbum,
       mediaType: "music",
@@ -1770,7 +1788,7 @@ export class CatalogService {
     mediaType: MediaType,
   ): Promise<void> {
     if (!previousAlbumId) return;
-    const siblings = await this.database.orm.CatalogMedia.where({
+    const siblings = await this.database.orm.public.CatalogMedia.where({
       albumFolderKey,
       normalizedAlbum,
       albumId: previousAlbumId,
@@ -1792,12 +1810,14 @@ export class CatalogService {
     expectedCoverKey: string,
   ): Promise<boolean> {
     return this.serializeCatalog(async () => {
-      const copy = await this.database.orm.MediaCopy.first({ id: copyId });
+      const copy = await this.database.orm.public.MediaCopy.first({
+        id: copyId,
+      });
       if (!copy || copy.externalCoverKey !== expectedCoverKey) return false;
       const protectedWrite = protectedAutomaticWrite(copy.manualOverrides, {
         coverId,
       });
-      await this.database.orm.MediaCopy.where({ id: copyId }).update({
+      await this.database.orm.public.MediaCopy.where({ id: copyId }).update({
         ...protectedWrite.values,
         manualOverrides: protectedWrite.manualOverrides,
       });
@@ -1826,7 +1846,7 @@ export class CatalogService {
     if (!this.pendingChangedCount) return this.lastRevision;
     const current = await this.initialize();
     const revision = current + 1;
-    await this.database.orm.CatalogState.where({
+    await this.database.orm.public.CatalogState.where({
       id: CATALOG_STATE_ID,
     }).update({ revision });
     this.lastRevision = revision;
@@ -1891,7 +1911,7 @@ export class CatalogService {
       };
     }
 
-    let query = this.database.orm.CatalogMedia.where((track) =>
+    let query = this.database.orm.public.CatalogMedia.where((track) =>
       track.id.isNotNull(),
     );
     if (availability !== null) query = query.where({ available: availability });
@@ -2013,7 +2033,7 @@ export class CatalogService {
       const visited = new Set<string>();
       while (!visited.has(canonicalId) && visited.size < 16) {
         visited.add(canonicalId);
-        const alias = await this.database.orm.MediaAlias.first({
+        const alias = await this.database.orm.public.MediaAlias.first({
           aliasId: canonicalId,
         });
         if (!alias) break;
@@ -2023,7 +2043,7 @@ export class CatalogService {
       if (!canonicalIds.includes(canonicalId)) canonicalIds.push(canonicalId);
     }
     let indexed = canonicalIds.length
-      ? await this.database.orm.CatalogMedia.where((track) =>
+      ? await this.database.orm.public.CatalogMedia.where((track) =>
           track.id.in(canonicalIds),
         ).all()
       : [];
@@ -2033,7 +2053,7 @@ export class CatalogService {
       for (const mediaId of missingIds) {
         await this.reindexMedia(mediaId, "source");
       }
-      indexed = await this.database.orm.CatalogMedia.where((track) =>
+      indexed = await this.database.orm.public.CatalogMedia.where((track) =>
         track.id.in(canonicalIds),
       ).all();
     }
@@ -2076,18 +2096,19 @@ export class CatalogService {
         catalogRevision: revision,
       };
     }
-    let query = this.database.orm.CatalogAlbum.where((album) =>
+    let query = this.database.orm.public.CatalogAlbum.where((album) =>
       album.trackCount.gt(0),
     ).where({ mediaType: "music" });
     if (options.liked !== "true") {
       query = query.where((album) => album.availableTrackCount.gt(0));
     }
     if (options.artistId) {
-      const artistAlbums = await this.database.orm.CatalogArtistAlbum.where({
-        artistId: options.artistId,
-      })
-        .select("albumId")
-        .all();
+      const artistAlbums =
+        await this.database.orm.public.CatalogArtistAlbum.where({
+          artistId: options.artistId,
+        })
+          .select("albumId")
+          .all();
       if (!artistAlbums.length) {
         return {
           items: [],
@@ -2213,7 +2234,7 @@ export class CatalogService {
         catalogRevision: revision,
       };
     }
-    let query = this.database.orm.CatalogAlbum.where((album) =>
+    let query = this.database.orm.public.CatalogAlbum.where((album) =>
       album.trackCount.gt(0),
     ).where({ mediaType });
     if (options.liked !== "true") {
@@ -2337,7 +2358,7 @@ export class CatalogService {
     id: string,
     userId: string,
   ): Promise<AudiobookSummaryResponse | PodcastSummaryResponse | null> {
-    const collection = await this.database.orm.CatalogAlbum.where({
+    const collection = await this.database.orm.public.CatalogAlbum.where({
       id,
       mediaType,
     }).first();
@@ -2403,7 +2424,7 @@ export class CatalogService {
         catalogRevision: revision,
       };
     }
-    let query = this.database.orm.CatalogArtist.where((artist) =>
+    let query = this.database.orm.public.CatalogArtist.where((artist) =>
       artist.trackCount.gt(0),
     );
     if (options.liked !== "true") {
@@ -2464,7 +2485,7 @@ export class CatalogService {
     id: string,
     userId: string,
   ): Promise<AlbumSummaryResponse | null> {
-    const album = await this.database.orm.CatalogAlbum.where({
+    const album = await this.database.orm.public.CatalogAlbum.where({
       id,
       mediaType: "music",
     }).first();
@@ -2482,29 +2503,31 @@ export class CatalogService {
     id: string,
     userId: string,
   ): Promise<ArtistSummaryResponse | null> {
-    const artist = await this.database.orm.CatalogArtist.first({ id });
+    const artist = await this.database.orm.public.CatalogArtist.first({ id });
     if (!artist || artist.trackCount < 1) return null;
     return this.toArtistSummary(
       artist,
       (await this.likedArtistKeys(userId)).has(normalize(artist.name)),
-      await this.database.orm.ArtistMetadata.first({ artistId: id }),
+      await this.database.orm.public.ArtistMetadata.first({ artistId: id }),
     );
   }
 
   async refreshArtistMetadata(artistId: string): Promise<void> {
     return this.serializeCatalog(async () => {
-      const artist = await this.database.orm.CatalogArtist.first({
+      const artist = await this.database.orm.public.CatalogArtist.first({
         id: artistId,
       });
       if (!artist) return;
-      const metadata = await this.database.orm.ArtistMetadata.first({
+      const metadata = await this.database.orm.public.ArtistMetadata.first({
         artistId,
       });
       const displayName =
         metadata?.metadataMode !== "file" && metadata?.displayName.trim()
           ? metadata.displayName
           : artist.name;
-      await this.database.orm.CatalogArtist.where({ id: artistId }).update({
+      await this.database.orm.public.CatalogArtist.where({
+        id: artistId,
+      }).update({
         displayName,
         normalizedDisplayName: normalize(displayName),
       });
@@ -2517,21 +2540,23 @@ export class CatalogService {
   }
 
   async artistImage(artistId: string): Promise<ArtistImageRow | null> {
-    const metadata = await this.database.orm.ArtistMetadata.first({
+    const metadata = await this.database.orm.public.ArtistMetadata.first({
       artistId,
     });
     if (!metadata?.imageId) return null;
-    return this.database.orm.ArtistImage.first({ id: metadata.imageId });
+    return this.database.orm.public.ArtistImage.first({ id: metadata.imageId });
   }
 
   private async hydrateTracks(ids: readonly string[], userId: string) {
     if (!ids.length) return [];
     const [tracks, projected, likedRows, primaryCopies] = await Promise.all([
-      this.database.orm.Media.where((track) => track.id.in([...ids])).all(),
-      this.database.orm.CatalogMedia.where((track) =>
+      this.database.orm.public.Media.where((track) =>
         track.id.in([...ids]),
       ).all(),
-      this.database.orm.MediaLike.where({ userId })
+      this.database.orm.public.CatalogMedia.where((track) =>
+        track.id.in([...ids]),
+      ).all(),
+      this.database.orm.public.MediaLike.where({ userId })
         .where((like) => like.mediaId.in([...ids]))
         .all(),
       primaryCopiesForMediaIds(this.database, ids),
@@ -2570,13 +2595,13 @@ export class CatalogService {
       sets.push(await this.searchIds("media", terms));
     }
     if (options.artistId) {
-      const links = await this.database.orm.CatalogMediaArtist.where({
+      const links = await this.database.orm.public.CatalogMediaArtist.where({
         artistId: options.artistId,
       }).all();
       sets.push(new Set(links.map((link) => link.mediaId)));
     }
     if (options.liked === "true") {
-      const likes = await this.database.orm.MediaLike.where({
+      const likes = await this.database.orm.public.MediaLike.where({
         userId: options.userId,
       }).all();
       sets.push(new Set(likes.map((like) => like.mediaId)));
@@ -2622,7 +2647,7 @@ export class CatalogService {
   ): Promise<Set<string>> {
     let intersection: Set<string> | null = null;
     for (const term of terms.slice(0, MAX_QUERY_TERMS)) {
-      const rows = await this.database.orm.CatalogSearchTerm.where({
+      const rows = await this.database.orm.public.CatalogSearchTerm.where({
         entityType,
         term,
       }).all();
@@ -2642,7 +2667,7 @@ export class CatalogService {
     const candidates = [...(intersection ?? [])];
     if (!candidates.length) return new Set();
     if (entityType === "media") {
-      const rows = await this.database.orm.CatalogMedia.where((track) =>
+      const rows = await this.database.orm.public.CatalogMedia.where((track) =>
         track.id.in(candidates),
       ).all();
       return new Set(
@@ -2653,7 +2678,7 @@ export class CatalogService {
       );
     }
     if (entityType === "album") {
-      const rows = await this.database.orm.CatalogAlbum.where((album) =>
+      const rows = await this.database.orm.public.CatalogAlbum.where((album) =>
         album.id.in(candidates),
       ).all();
       return new Set(
@@ -2663,7 +2688,7 @@ export class CatalogService {
         }),
       );
     }
-    const rows = await this.database.orm.CatalogArtist.where((artist) =>
+    const rows = await this.database.orm.public.CatalogArtist.where((artist) =>
       artist.id.in(candidates),
     ).all();
     return new Set(
@@ -2680,17 +2705,23 @@ export class CatalogService {
   }
 
   private async likedArtistKeys(userId: string): Promise<Set<string>> {
-    const rows = await this.database.orm.ArtistLike.where({ userId }).all();
+    const rows = await this.database.orm.public.ArtistLike.where({
+      userId,
+    }).all();
     return new Set(rows.map((row) => normalize(row.name)));
   }
 
   private async likedAlbumIds(userId: string): Promise<Set<string>> {
-    const rows = await this.database.orm.AlbumLike.where({ userId }).all();
+    const rows = await this.database.orm.public.AlbumLike.where({
+      userId,
+    }).all();
     return new Set(rows.map((row) => row.albumId));
   }
 
   private async likedArtistIds(userId: string): Promise<Set<string>> {
-    const rows = await this.database.orm.ArtistLike.where({ userId }).all();
+    const rows = await this.database.orm.public.ArtistLike.where({
+      userId,
+    }).all();
     return new Set(rows.map((row) => catalogArtistId(row.name)));
   }
 
@@ -2698,13 +2729,13 @@ export class CatalogService {
     albumIds: readonly string[],
   ): Promise<Map<string, LibrarySourceKind[]>> {
     if (!albumIds.length) return new Map();
-    const media = await this.database.orm.CatalogMedia.where((track) =>
+    const media = await this.database.orm.public.CatalogMedia.where((track) =>
       track.albumId.in([...albumIds]),
     )
       .where({ available: 1 })
       .select("id", "albumId")
       .all();
-    const copies = await this.database.orm.MediaCopy.where((copy) =>
+    const copies = await this.database.orm.public.MediaCopy.where((copy) =>
       copy.mediaId.in(media.map((item) => item.id)),
     )
       .where({ available: 1 })
@@ -2716,8 +2747,8 @@ export class CatalogService {
     if (!librarySourceIds.length) {
       return new Map(albumIds.map((albumId) => [albumId, []]));
     }
-    const sources = await this.database.orm.LibrarySource.where((source) =>
-      source.id.in(librarySourceIds),
+    const sources = await this.database.orm.public.LibrarySource.where(
+      (source) => source.id.in(librarySourceIds),
     )
       .orderBy([
         (source) => source.position.asc(),
@@ -2867,8 +2898,8 @@ export class CatalogService {
     artistIds: readonly string[],
   ): Promise<Map<string, ArtistMetadataRow>> {
     if (!artistIds.length) return new Map();
-    const rows = await this.database.orm.ArtistMetadata.where((metadata) =>
-      metadata.artistId.in([...artistIds]),
+    const rows = await this.database.orm.public.ArtistMetadata.where(
+      (metadata) => metadata.artistId.in([...artistIds]),
     ).all();
     return new Map(rows.map((row) => [row.artistId, row]));
   }
@@ -2924,7 +2955,7 @@ export class CatalogService {
   }
 
   private async refreshAlbum(albumId: string, excludedTrackId?: string) {
-    const tracks = await this.database.orm.CatalogMedia.where({
+    const tracks = await this.database.orm.public.CatalogMedia.where({
       albumId,
     }).all();
     const values = albumProjectionValues(tracks, excludedTrackId);
@@ -2932,15 +2963,18 @@ export class CatalogService {
       await this.removeAlbum(albumId);
       return;
     }
-    const existing = await this.database.orm.CatalogAlbum.first({
+    const existing = await this.database.orm.public.CatalogAlbum.first({
       id: albumId,
     });
     if (existing) {
-      await this.database.orm.CatalogAlbum.where({ id: albumId }).update(
+      await this.database.orm.public.CatalogAlbum.where({ id: albumId }).update(
         values,
       );
     } else {
-      await this.database.orm.CatalogAlbum.create({ id: albumId, ...values });
+      await this.database.orm.public.CatalogAlbum.create({
+        id: albumId,
+        ...values,
+      });
     }
     await this.replaceCardTerms("album", albumId, [
       values.title,
@@ -2950,7 +2984,7 @@ export class CatalogService {
 
   private async removeAlbum(albumId: string) {
     await this.deleteSearchTerms("album", albumId);
-    await this.database.orm.CatalogAlbum.where({
+    await this.database.orm.public.CatalogAlbum.where({
       id: albumId,
     }).deleteAndCount();
   }
@@ -2962,30 +2996,32 @@ export class CatalogService {
     durationMs: number | null,
     available: boolean,
   ) {
-    const existing = await this.database.orm.CatalogArtist.first({
+    const existing = await this.database.orm.public.CatalogArtist.first({
       id: artistId,
     });
     let albumCount = existing?.albumCount ?? 0;
     if (albumId) {
-      const albumLink = await this.database.orm.CatalogArtistAlbum.first({
-        artistId,
-        albumId,
-      });
+      const albumLink = await this.database.orm.public.CatalogArtistAlbum.first(
+        {
+          artistId,
+          albumId,
+        },
+      );
       if (!albumLink) {
-        await this.database.orm.CatalogArtistAlbum.create({
+        await this.database.orm.public.CatalogArtistAlbum.create({
           artistId,
           albumId,
           trackCount: 1,
         });
         albumCount += 1;
       } else {
-        await this.database.orm.CatalogArtistAlbum.where({
+        await this.database.orm.public.CatalogArtistAlbum.where({
           artistId,
           albumId,
         }).update({ trackCount: albumLink.trackCount + 1 });
       }
     }
-    const metadata = await this.database.orm.ArtistMetadata.first({
+    const metadata = await this.database.orm.public.ArtistMetadata.first({
       artistId,
     });
     const displayName =
@@ -3009,11 +3045,14 @@ export class CatalogService {
             : existing.durationMs + durationMs,
     };
     if (existing) {
-      await this.database.orm.CatalogArtist.where({ id: artistId }).update(
-        values,
-      );
+      await this.database.orm.public.CatalogArtist.where({
+        id: artistId,
+      }).update(values);
     } else {
-      await this.database.orm.CatalogArtist.create({ id: artistId, ...values });
+      await this.database.orm.public.CatalogArtist.create({
+        id: artistId,
+        ...values,
+      });
     }
     await this.replaceCardTerms(
       "artist",
@@ -3033,25 +3072,27 @@ export class CatalogService {
     },
     mediaId: string,
   ) {
-    const artist = await this.database.orm.CatalogArtist.first({
+    const artist = await this.database.orm.public.CatalogArtist.first({
       id: artistId,
     });
     if (!artist) return;
     let albumCount = artist.albumCount;
     if (track.albumId) {
-      const albumLink = await this.database.orm.CatalogArtistAlbum.first({
-        artistId,
-        albumId: track.albumId,
-      });
+      const albumLink = await this.database.orm.public.CatalogArtistAlbum.first(
+        {
+          artistId,
+          albumId: track.albumId,
+        },
+      );
       if (albumLink) {
         if (albumLink.trackCount <= 1) {
-          await this.database.orm.CatalogArtistAlbum.where({
+          await this.database.orm.public.CatalogArtistAlbum.where({
             artistId,
             albumId: track.albumId,
           }).deleteAndCount();
           albumCount = Math.max(0, albumCount - 1);
         } else {
-          await this.database.orm.CatalogArtistAlbum.where({
+          await this.database.orm.public.CatalogArtistAlbum.where({
             artistId,
             albumId: track.albumId,
           }).update({ trackCount: albumLink.trackCount - 1 });
@@ -3070,28 +3111,31 @@ export class CatalogService {
     if (!trackCount) {
       await this.deleteSearchTerms("artist", artistId);
       await this.deleteArtistAlbums(artistId);
-      await this.database.orm.CatalogArtist.where({
+      await this.database.orm.public.CatalogArtist.where({
         id: artistId,
       }).deleteAndCount();
       return;
     }
-    const remainingLinks = await this.database.orm.CatalogMediaArtist.where({
-      artistId,
-    }).all();
+    const remainingLinks =
+      await this.database.orm.public.CatalogMediaArtist.where({
+        artistId,
+      }).all();
     if (remainingLinks.length <= 1 && remainingLinks[0]?.mediaId === mediaId) {
       await this.deleteSearchTerms("artist", artistId);
       await this.deleteArtistAlbums(artistId);
-      await this.database.orm.CatalogArtist.where({
+      await this.database.orm.public.CatalogArtist.where({
         id: artistId,
       }).deleteAndCount();
       return;
     }
-    await this.database.orm.CatalogArtist.where({ id: artistId }).update({
-      trackCount,
-      availableTrackCount,
-      albumCount,
-      durationMs,
-    });
+    await this.database.orm.public.CatalogArtist.where({ id: artistId }).update(
+      {
+        trackCount,
+        availableTrackCount,
+        albumCount,
+        durationMs,
+      },
+    );
   }
 
   private async replaceCardTerms(
@@ -3110,13 +3154,13 @@ export class CatalogService {
     entityId: string,
     term: string,
   ) {
-    const existing = await this.database.orm.CatalogSearchTerm.first({
+    const existing = await this.database.orm.public.CatalogSearchTerm.first({
       entityType,
       entityId,
       term,
     });
     if (!existing) {
-      await this.database.orm.CatalogSearchTerm.create({
+      await this.database.orm.public.CatalogSearchTerm.create({
         entityType,
         entityId,
         term,
@@ -3128,23 +3172,23 @@ export class CatalogService {
     entityType: "media" | "album" | "artist",
     entityId: string,
   ) {
-    const terms = await this.database.orm.CatalogSearchTerm.where({
+    const terms = await this.database.orm.public.CatalogSearchTerm.where({
       entityType,
       entityId,
     }).all();
     for (const term of terms) {
-      await this.database.orm.CatalogSearchTerm.where({
+      await this.database.orm.public.CatalogSearchTerm.where({
         id: term.id,
       }).delete();
     }
   }
 
   private async deleteArtistAlbums(artistId: string) {
-    const links = await this.database.orm.CatalogArtistAlbum.where({
+    const links = await this.database.orm.public.CatalogArtistAlbum.where({
       artistId,
     }).all();
     for (const link of links) {
-      await this.database.orm.CatalogArtistAlbum.where({
+      await this.database.orm.public.CatalogArtistAlbum.where({
         id: link.id,
       }).delete();
     }
@@ -3172,7 +3216,7 @@ export class CatalogService {
   }
 
   private async runBackfill() {
-    const state = await this.database.orm.CatalogState.first({
+    const state = await this.database.orm.public.CatalogState.first({
       id: CATALOG_STATE_ID,
     });
     if (
@@ -3185,7 +3229,7 @@ export class CatalogService {
     let offset = 0;
     let completed = false;
     while (!this.closing) {
-      const tracks = await this.database.orm.Media.orderBy((track) =>
+      const tracks = await this.database.orm.public.Media.orderBy((track) =>
         track.id.asc(),
       )
         .offset(offset)
@@ -3207,7 +3251,7 @@ export class CatalogService {
       }
     }
     if (!completed || this.closing) return;
-    await this.database.orm.CatalogState.where({
+    await this.database.orm.public.CatalogState.where({
       id: CATALOG_STATE_ID,
     }).update({ projectionVersion: PROJECTION_VERSION });
     await this.flushChanges();

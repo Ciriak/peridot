@@ -180,7 +180,7 @@ export class OverviewService {
     source: LibrarySourceRow,
   ): Promise<OverviewLibrarySourceResponse> {
     const [fileCount, status] = await Promise.all([
-      this.database.orm.MediaCopy.where({
+      this.database.orm.public.MediaCopy.where({
         librarySourceId: source.id,
         available: 1,
       }).aggregate((aggregate) => ({ count: aggregate.count() })),
@@ -204,16 +204,16 @@ export class OverviewService {
   private async serviceCounts(userId: string): Promise<OverviewServiceCounts> {
     const [albums, playlists, hiddenPlaylists, podcasts, audiobooks] =
       await Promise.all([
-        this.database.orm.CatalogAlbum.where((album) =>
+        this.database.orm.public.CatalogAlbum.where((album) =>
           album.availableTrackCount.gt(0),
         ).aggregate((aggregate) => ({ count: aggregate.count() })),
-        this.database.orm.Playlist.where({ userId }).all(),
+        this.database.orm.public.Playlist.where({ userId }).all(),
         hiddenPlaylistIds(this.database, userId),
-        this.database.orm.CatalogMedia.where({
+        this.database.orm.public.CatalogMedia.where({
           mediaType: "podcast",
           available: 1,
         }).aggregate((aggregate) => ({ count: aggregate.count() })),
-        this.database.orm.CatalogMedia.where({
+        this.database.orm.public.CatalogMedia.where({
           mediaType: "audiobook",
           available: 1,
         }).aggregate((aggregate) => ({ count: aggregate.count() })),
@@ -235,8 +235,8 @@ export class OverviewService {
       return cached.response;
     }
 
-    const sources = await this.database.orm.LibrarySource.where((source) =>
-      source.removedAt.isNull(),
+    const sources = await this.database.orm.public.LibrarySource.where(
+      (source) => source.removedAt.isNull(),
     )
       .orderBy([
         (source) => source.position.asc(),
@@ -248,7 +248,7 @@ export class OverviewService {
       CHECK_CONCURRENCY,
       (source) => this.sourceSummary(source),
     );
-    const providers = await this.database.orm.MetadataProvider.orderBy([
+    const providers = await this.database.orm.public.MetadataProvider.orderBy([
       (provider) => provider.position.asc(),
       (provider) => provider.createdAt.asc(),
     ]).all();
@@ -260,8 +260,8 @@ export class OverviewService {
         status: providerStatus(provider, this.metadataRegistry),
       }),
     );
-    const clients = await this.database.orm.DownloadClient.orderBy((client) =>
-      client.createdAt.asc(),
+    const clients = await this.database.orm.public.DownloadClient.orderBy(
+      (client) => client.createdAt.asc(),
     ).all();
     const downloadClients: OverviewDownloadClientResponse[] = clients.map(
       (client) => ({
@@ -273,8 +273,8 @@ export class OverviewService {
         status: "unknown",
       }),
     );
-    const indexers = await this.database.orm.ReleaseIndexer.where((indexer) =>
-      indexer.removedAt.isNull(),
+    const indexers = await this.database.orm.public.ReleaseIndexer.where(
+      (indexer) => indexer.removedAt.isNull(),
     )
       .orderBy([
         (indexer) => indexer.position.asc(),

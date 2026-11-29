@@ -1,11 +1,12 @@
 import { definePrismaConfig } from "@prisma/cli-engine";
-import { defineConfig as ormConfig } from "@prisma/orm-sqlite/config";
+import { defineConfig as ormConfig } from "@prisma/orm-postgres/config";
+import { resolveDatabaseUrl } from "./src/database-url.js";
 
 export default definePrismaConfig({
   orm: ormConfig({
     contract: "./src/prisma/contract.prisma",
     db: {
-      connection: process.env.DATABASE_URL ?? "file:./peridot.db",
+      connection: resolveDatabaseUrl(),
     },
     migrations: {
       dir: "./migrations",

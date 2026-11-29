@@ -166,7 +166,7 @@ test("Spotify CSV imports match tracks and respect playlist visibility", async (
         recordingIdentityKeys: "[]",
       },
     });
-    await context.database.orm.CatalogMedia.create({
+    await context.database.orm.public.CatalogMedia.create({
       id: fallbackMatch.id,
       mediaType: "music",
       title: "Fallback match",
@@ -524,7 +524,7 @@ test("Spotify imports are isolated per user and can be removed", async () => {
     });
     assert.equal(removed.statusCode, 204);
     assert.equal(
-      await context.database.orm.Playlist.first({
+      await context.database.orm.public.Playlist.first({
         id: memberResult.source.playlists[0]!.playlistId,
       }),
       null,

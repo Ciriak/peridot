@@ -21,8 +21,8 @@ test("fatal failures are captured, flushed, and persisted as structured logs", a
 
   try {
     const error = new Error("The database could not be read.", {
-      cause: Object.assign(new Error("database disk image is malformed"), {
-        code: "SQLITE_CORRUPT",
+      cause: Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432"), {
+        code: "ECONNREFUSED",
       }),
     });
     await reportFatalFailure(
@@ -74,8 +74,8 @@ test("fatal failures are captured, flushed, and persisted as structured logs", a
     assert.equal(record.component, "database");
     assert.equal(record.operation, "migration");
     assert.equal(record.migrateDev, false);
-    assert.match(String(record.msg), /database disk image is malformed/);
-    assert.match(String(record.msg), /SQLITE_CORRUPT/);
+    assert.match(String(record.msg), /connect ECONNREFUSED/);
+    assert.match(String(record.msg), /ECONNREFUSED/);
     assert.deepEqual(record.sentry, {
       enabled: true,
       eventId: "event-123",

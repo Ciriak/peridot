@@ -7,7 +7,7 @@ import { createMediaFixture, createTestContext } from "./helpers.js";
 test("artwork job sync batches creates, updates, and removes pending jobs", async () => {
   const context = await createTestContext();
   try {
-    const source = await context.database.orm.LibrarySource.create({
+    const source = await context.database.orm.public.LibrarySource.create({
       kind: "path",
       path: path.join(context.root, "music"),
       position: 0,
@@ -43,14 +43,14 @@ test("artwork job sync batches creates, updates, and removes pending jobs", asyn
     ]);
     assert.equal(
       (
-        await context.database.orm.ArtworkJob.first({
+        await context.database.orm.public.ArtworkJob.first({
           copyId: first.id,
         })
       )?.externalCoverTag,
       "v1",
     );
     assert.equal(
-      await context.database.orm.ArtworkJob.first({
+      await context.database.orm.public.ArtworkJob.first({
         copyId: second.id,
       }),
       null,
@@ -64,7 +64,7 @@ test("artwork job sync batches creates, updates, and removes pending jobs", asyn
         externalCoverTag: "v2",
       },
     ]);
-    const updated = await context.database.orm.ArtworkJob.first({
+    const updated = await context.database.orm.public.ArtworkJob.first({
       copyId: first.id,
     });
     assert.equal(updated?.externalCoverTag, "v2");
@@ -79,7 +79,7 @@ test("artwork job sync batches creates, updates, and removes pending jobs", asyn
       },
     ]);
     assert.equal(
-      await context.database.orm.ArtworkJob.first({
+      await context.database.orm.public.ArtworkJob.first({
         copyId: first.id,
       }),
       null,

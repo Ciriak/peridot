@@ -388,7 +388,7 @@ export class MetadataEnrichment {
         );
       }
 
-      const trackQuery = this.database.orm.Media.where({
+      const trackQuery = this.database.orm.public.Media.where({
         available: 1,
         metadataMode: "automatic",
         mediaType: "music",
@@ -398,7 +398,7 @@ export class MetadataEnrichment {
         ? [
             ...new Set(
               (
-                await this.database.orm.MediaCopy.where({
+                await this.database.orm.public.MediaCopy.where({
                   librarySourceId: task.connectorId,
                 })
                   .select("mediaId")
@@ -484,7 +484,7 @@ export class MetadataEnrichment {
       ];
       const sourcePaths = new Map(
         (
-          await this.database.orm.LibrarySource.where((source) =>
+          await this.database.orm.public.LibrarySource.where((source) =>
             source.id.in(primaryLibrarySourceIds),
           )
             .select("id", "path")
@@ -540,7 +540,7 @@ export class MetadataEnrichment {
           ...matchData(candidate, "automatic"),
           metadataAttemptedSignature: inputSignature(track),
         });
-        await this.database.orm.Media.where({ id: track.id }).update({
+        await this.database.orm.public.Media.where({ id: track.id }).update({
           ...protectedWrite.values,
           manualOverrides: protectedWrite.manualOverrides,
         });
@@ -551,7 +551,7 @@ export class MetadataEnrichment {
       };
 
       const recordNoMatch = async (track: MediaRow) => {
-        await this.database.orm.Media.where({ id: track.id }).update({
+        await this.database.orm.public.Media.where({ id: track.id }).update({
           metadataAttemptedSignature: inputSignature(track),
         });
         unmatchedCount += 1;
@@ -754,7 +754,7 @@ export class MetadataEnrichment {
     trackId: string,
     query?: string,
   ): Promise<MetadataCandidateResponse[]> {
-    const track = await this.database.orm.Media.first({ id: trackId });
+    const track = await this.database.orm.public.Media.first({ id: trackId });
     if (!track || !track.available) {
       throw new MetadataEnrichmentError(
         "Available track not found",
@@ -825,7 +825,7 @@ export class MetadataEnrichment {
     artistId: string,
     query?: string,
   ): Promise<ArtistMetadataCandidateResponse[]> {
-    const artist = await this.database.orm.CatalogArtist.first({
+    const artist = await this.database.orm.public.CatalogArtist.first({
       id: artistId,
     });
     if (!artist || artist.trackCount < 1) {
@@ -907,7 +907,7 @@ export class MetadataEnrichment {
     artistId: string,
     body: ApplyArtistMetadataRequest,
   ): Promise<void> {
-    const artist = await this.database.orm.CatalogArtist.first({
+    const artist = await this.database.orm.public.CatalogArtist.first({
       id: artistId,
     });
     if (!artist || artist.trackCount < 1) {
@@ -932,7 +932,7 @@ export class MetadataEnrichment {
         message("api.message.invalidMetadataMatch"),
       );
     }
-    const provider = await this.database.orm.MetadataProvider.first({
+    const provider = await this.database.orm.public.MetadataProvider.first({
       id: body.providerId,
       enabled: 1,
     });
@@ -982,11 +982,11 @@ export class MetadataEnrichment {
   }
 
   async revertArtist(artistId: string): Promise<boolean> {
-    const artist = await this.database.orm.CatalogArtist.first({
+    const artist = await this.database.orm.public.CatalogArtist.first({
       id: artistId,
     });
     if (!artist) return false;
-    const previous = await this.database.orm.ArtistMetadata.first({
+    const previous = await this.database.orm.public.ArtistMetadata.first({
       artistId,
     });
     const values = {
@@ -1007,11 +1007,14 @@ export class MetadataEnrichment {
       attemptedSignature: artistInputSignature(artist),
     };
     if (previous) {
-      await this.database.orm.ArtistMetadata.where({
+      await this.database.orm.public.ArtistMetadata.where({
         artistId,
       }).update(values);
     } else {
-      await this.database.orm.ArtistMetadata.create({ artistId, ...values });
+      await this.database.orm.public.ArtistMetadata.create({
+        artistId,
+        ...values,
+      });
     }
     await this.catalog?.refreshArtistMetadata(artist.id);
     await this.catalog?.flushChanges();
@@ -1020,12 +1023,12 @@ export class MetadataEnrichment {
   }
 
   async resetAllArtists(): Promise<number> {
-    const artists = await this.database.orm.CatalogArtist.where((artist) =>
-      artist.trackCount.gt(0),
+    const artists = await this.database.orm.public.CatalogArtist.where(
+      (artist) => artist.trackCount.gt(0),
     ).all();
     let changed = 0;
     for (const artist of artists) {
-      const previous = await this.database.orm.ArtistMetadata.first({
+      const previous = await this.database.orm.public.ArtistMetadata.first({
         artistId: artist.id,
       });
       if (
@@ -1053,11 +1056,11 @@ export class MetadataEnrichment {
         attemptedSignature: artistInputSignature(artist),
       };
       if (previous) {
-        await this.database.orm.ArtistMetadata.where({
+        await this.database.orm.public.ArtistMetadata.where({
           artistId: artist.id,
         }).update(values);
       } else {
-        await this.database.orm.ArtistMetadata.create({
+        await this.database.orm.public.ArtistMetadata.create({
           artistId: artist.id,
           ...values,
         });
@@ -1068,7 +1071,7 @@ export class MetadataEnrichment {
   }
 
   async resetAll(): Promise<number> {
-    const count = await this.database.orm.Media.where((track) =>
+    const count = await this.database.orm.public.Media.where((track) =>
       track.id.isNotNull(),
     ).updateAndCount({
       metadataMode: "file",
@@ -1096,7 +1099,7 @@ export class MetadataEnrichment {
   }
 
   async apply(trackId: string, body: ApplyMediaMetadataRequest): Promise<void> {
-    const track = await this.database.orm.Media.first({ id: trackId });
+    const track = await this.database.orm.public.Media.first({ id: trackId });
     if (!track) {
       throw new MetadataEnrichmentError(
         "Track not found",
@@ -1104,7 +1107,7 @@ export class MetadataEnrichment {
         message("api.message.trackNotFound"),
       );
     }
-    const provider = await this.database.orm.MetadataProvider.first({
+    const provider = await this.database.orm.public.MetadataProvider.first({
       id: body?.providerId ?? "",
       enabled: 1,
     });
@@ -1195,7 +1198,7 @@ export class MetadataEnrichment {
         message("api.message.invalidMetadataMatch"),
       );
     }
-    await this.database.orm.Media.where({ id: track.id }).update({
+    await this.database.orm.public.Media.where({ id: track.id }).update({
       ...matchData(candidate, "manual"),
       metadataAttemptedSignature: inputSignature(track),
     });
@@ -1204,9 +1207,9 @@ export class MetadataEnrichment {
   }
 
   async revert(trackId: string): Promise<boolean> {
-    const track = await this.database.orm.Media.first({ id: trackId });
+    const track = await this.database.orm.public.Media.first({ id: trackId });
     if (!track) return false;
-    await this.database.orm.Media.where({ id: track.id }).update({
+    await this.database.orm.public.Media.where({ id: track.id }).update({
       metadataMode: "file",
       metadataTitle: null,
       metadataArtist: null,
@@ -1231,7 +1234,7 @@ export class MetadataEnrichment {
   }
 
   private async artistTargets(task: TaskRow): Promise<CatalogArtistRow[]> {
-    let artists = await this.database.orm.CatalogArtist.where((artist) =>
+    let artists = await this.database.orm.public.CatalogArtist.where((artist) =>
       artist.trackCount.gt(0),
     ).all();
     const payloadMediaIds = readTaskPayload(task);
@@ -1240,7 +1243,7 @@ export class MetadataEnrichment {
         ? [
             ...new Set(
               (
-                await this.database.orm.MediaCopy.where({
+                await this.database.orm.public.MediaCopy.where({
                   librarySourceId: task.connectorId,
                 }).all()
               ).map((copy) => copy.mediaId),
@@ -1250,32 +1253,32 @@ export class MetadataEnrichment {
       const sourceTracks =
         payloadMediaIds !== null
           ? payloadMediaIds.length
-            ? await this.database.orm.Media.where({ available: 1 })
+            ? await this.database.orm.public.Media.where({ available: 1 })
                 .where((track) => track.id.in(payloadMediaIds))
                 .select("id")
                 .all()
             : []
           : task.connectorId
-            ? await this.database.orm.Media.where({ available: 1 })
+            ? await this.database.orm.public.Media.where({ available: 1 })
                 .where((media) => media.id.in(connectorMediaIds))
                 .select("id")
                 .all()
             : [];
       if (!sourceTracks.length) return [];
-      const links = await this.database.orm.CatalogMediaArtist.where((link) =>
-        link.mediaId.in(sourceTracks.map((track) => track.id)),
+      const links = await this.database.orm.public.CatalogMediaArtist.where(
+        (link) => link.mediaId.in(sourceTracks.map((track) => track.id)),
       )
         .select("artistId")
         .all();
       const artistIds = [...new Set(links.map((link) => link.artistId))];
       artists = artistIds.length
-        ? await this.database.orm.CatalogArtist.where((artist) =>
+        ? await this.database.orm.public.CatalogArtist.where((artist) =>
             artist.id.in(artistIds),
           ).all()
         : [];
     }
-    const metadata = await this.database.orm.ArtistMetadata.where((row) =>
-      row.artistId.isNotNull(),
+    const metadata = await this.database.orm.public.ArtistMetadata.where(
+      (row) => row.artistId.isNotNull(),
     ).all();
     const byArtistId = new Map(metadata.map((row) => [row.artistId, row]));
     return artists.filter((artist) => {
@@ -1361,9 +1364,9 @@ export class MetadataEnrichment {
       );
     }
     const hash = await this.artworkCache.store(data);
-    const existing = await this.database.orm.ArtistImage.first({ hash });
+    const existing = await this.database.orm.public.ArtistImage.first({ hash });
     if (existing) return existing;
-    return this.database.orm.ArtistImage.create({
+    return this.database.orm.public.ArtistImage.create({
       hash,
       sourceUrl: imageUrl.toString(),
     });
@@ -1398,15 +1401,15 @@ export class MetadataEnrichment {
       matchedAt: new Date(),
       attemptedSignature: artistInputSignature(artist),
     };
-    const existing = await this.database.orm.ArtistMetadata.first({
+    const existing = await this.database.orm.public.ArtistMetadata.first({
       artistId: artist.id,
     });
     if (existing) {
-      await this.database.orm.ArtistMetadata.where({
+      await this.database.orm.public.ArtistMetadata.where({
         artistId: artist.id,
       }).update(values);
     } else {
-      await this.database.orm.ArtistMetadata.create({
+      await this.database.orm.public.ArtistMetadata.create({
         artistId: artist.id,
         ...values,
       });
@@ -1419,15 +1422,15 @@ export class MetadataEnrichment {
       metadataMode: "automatic",
       attemptedSignature: artistInputSignature(artist),
     };
-    const existing = await this.database.orm.ArtistMetadata.first({
+    const existing = await this.database.orm.public.ArtistMetadata.first({
       artistId: artist.id,
     });
     if (existing) {
-      await this.database.orm.ArtistMetadata.where({
+      await this.database.orm.public.ArtistMetadata.where({
         artistId: artist.id,
       }).update(values);
     } else {
-      await this.database.orm.ArtistMetadata.create({
+      await this.database.orm.public.ArtistMetadata.create({
         artistId: artist.id,
         ...values,
       });
@@ -1435,34 +1438,36 @@ export class MetadataEnrichment {
   }
 
   private async removeUnusedArtistImages(): Promise<void> {
-    const artists = await this.database.orm.CatalogArtist.where((artist) =>
-      artist.id.isNotNull(),
+    const artists = await this.database.orm.public.CatalogArtist.where(
+      (artist) => artist.id.isNotNull(),
     )
       .select("id")
       .all();
     const artistIds = new Set(artists.map((artist) => artist.id));
-    const allMetadata = await this.database.orm.ArtistMetadata.where((row) =>
-      row.artistId.isNotNull(),
+    const allMetadata = await this.database.orm.public.ArtistMetadata.where(
+      (row) => row.artistId.isNotNull(),
     ).all();
     for (const row of allMetadata) {
       if (!artistIds.has(row.artistId)) {
-        await this.database.orm.ArtistMetadata.where({
+        await this.database.orm.public.ArtistMetadata.where({
           artistId: row.artistId,
         }).delete();
       }
     }
-    const metadata = await this.database.orm.ArtistMetadata.where((row) =>
-      row.imageId.isNotNull(),
+    const metadata = await this.database.orm.public.ArtistMetadata.where(
+      (row) => row.imageId.isNotNull(),
     ).all();
     const referenced = new Set(
       metadata.flatMap((row) => (row.imageId ? [row.imageId] : [])),
     );
-    const images = await this.database.orm.ArtistImage.where((image) =>
+    const images = await this.database.orm.public.ArtistImage.where((image) =>
       image.id.isNotNull(),
     ).all();
     for (const image of images) {
       if (!referenced.has(image.id)) {
-        await this.database.orm.ArtistImage.where({ id: image.id }).delete();
+        await this.database.orm.public.ArtistImage.where({
+          id: image.id,
+        }).delete();
       }
     }
   }

@@ -120,7 +120,7 @@ async function ownedAccount(
   userId: string,
   id: string,
 ): Promise<PlaylistAccountRow | null> {
-  return database.orm.PlaylistAccount.first({ id, userId, enabled: 1 });
+  return database.orm.public.PlaylistAccount.first({ id, userId, enabled: 1 });
 }
 
 async function matchCopyIdentities(
@@ -128,7 +128,7 @@ async function matchCopyIdentities(
   identities: readonly string[],
 ): Promise<Map<string, Set<string>>> {
   if (!identities.length) return new Map();
-  const copies = await database.orm.MediaCopy.all();
+  const copies = await database.orm.public.MediaCopy.all();
   const matches = new Map(
     identities.map((identity) => [identity, new Set<string>()]),
   );
@@ -147,7 +147,9 @@ async function uniqueMediaMatch(
 ): Promise<string | null> {
   if (mediaIds.size !== 1) return null;
   const mediaId = [...mediaIds][0]!;
-  return (await database.orm.Media.first({ id: mediaId })) ? mediaId : null;
+  return (await database.orm.public.Media.first({ id: mediaId }))
+    ? mediaId
+    : null;
 }
 
 async function matchPlaylistItem(
@@ -177,7 +179,7 @@ async function matchPlaylistItem(
   const title = normalizeSearchText(input.title);
   const artist = normalizeSearchText(input.artist);
   if (!title || !artist) return null;
-  const projections = await database.orm.CatalogMedia.where({
+  const projections = await database.orm.public.CatalogMedia.where({
     normalizedTitle: title,
   }).all();
   const candidateIds = projections.flatMap((projection) =>
@@ -187,7 +189,7 @@ async function matchPlaylistItem(
       : [],
   );
   if (!candidateIds.length) return null;
-  const media = await database.orm.Media.where((row) =>
+  const media = await database.orm.public.Media.where((row) =>
     row.id.in(candidateIds),
   ).all();
   const matches = media.filter((row) => {
@@ -238,7 +240,7 @@ async function synchronize(
     throw new Error("The remote playlist exceeds the supported item limit.");
   }
 
-  const existing = await database.orm.PlaylistItem.where({
+  const existing = await database.orm.public.PlaylistItem.where({
     playlistId: playlist.id,
   }).all();
   const existingByIdentity = new Map(
@@ -293,7 +295,7 @@ async function synchronize(
         snapshotDuration: item.durationMs,
       };
       if (!current) {
-        await transaction.orm.PlaylistItem.create({
+        await transaction.orm.public.PlaylistItem.create({
           playlistId: playlist.id,
           identityKey,
           ...snapshot,
@@ -309,9 +311,9 @@ async function synchronize(
           current.snapshotAlbum === item.album &&
           current.snapshotDuration === item.durationMs;
         if (!same) {
-          await transaction.orm.PlaylistItem.where({ id: current.id }).update(
-            snapshot,
-          );
+          await transaction.orm.public.PlaylistItem.where({
+            id: current.id,
+          }).update(snapshot);
         } else {
           unchanged += 1;
         }
@@ -322,14 +324,14 @@ async function synchronize(
 
     for (const item of existing) {
       if (remoteIdentities.has(item.identityKey)) continue;
-      await transaction.orm.PlaylistItem.where({ id: item.id }).delete();
+      await transaction.orm.public.PlaylistItem.where({ id: item.id }).delete();
       removed += 1;
     }
-    await transaction.orm.Playlist.where({ id: playlist.id }).update({
+    await transaction.orm.public.Playlist.where({ id: playlist.id }).update({
       name: remote.title?.trim() || playlist.name,
       updatedAt: new Date(),
     });
-    await transaction.orm.PlaylistLink.where({ id: link.id }).update({
+    await transaction.orm.public.PlaylistLink.where({ id: link.id }).update({
       lastSyncedAt: new Date(),
       remoteVersion: remote.version ?? null,
       syncCursor: remote.version ?? link.syncCursor,
@@ -351,7 +353,7 @@ export function registerPlaylistLinkRoutes(
   app.get(
     "/api/playlist-accounts",
     async (request): Promise<PlaylistAccountListResponse> => {
-      const accounts = await database.orm.PlaylistAccount.where({
+      const accounts = await database.orm.public.PlaylistAccount.where({
         userId: request.authenticatedUser!.id,
       })
         .orderBy((account) => account.createdAt.asc())
@@ -392,7 +394,7 @@ export function registerPlaylistLinkRoutes(
       }
       const configuration = parseConfiguration(request.body?.configuration);
       const credential = parseConfiguration(request.body?.credential);
-      const row = await database.orm.PlaylistAccount.create({
+      const row = await database.orm.public.PlaylistAccount.create({
         userId: request.authenticatedUser!.id,
         kind: connector.kind,
         name,
@@ -424,7 +426,9 @@ export function registerPlaylistLinkRoutes(
           message("api.message.externalPlaylistReadOnly"),
         );
       }
-      await database.orm.PlaylistAccount.where({ id: account.id }).delete();
+      await database.orm.public.PlaylistAccount.where({
+        id: account.id,
+      }).delete();
       return reply.code(204).send();
     },
   );
@@ -501,7 +505,7 @@ export function registerPlaylistLinkRoutes(
         message("api.message.connectorInvalid"),
       );
     }
-    const existing = await database.orm.PlaylistLink.first({
+    const existing = await database.orm.public.PlaylistLink.first({
       accountId: account.id,
       externalPlaylistId,
     });
@@ -510,7 +514,7 @@ export function registerPlaylistLinkRoutes(
       accountHandle(account, credentials),
       externalPlaylistId,
     );
-    const playlist = await database.orm.Playlist.create({
+    const playlist = await database.orm.public.Playlist.create({
       userId: request.authenticatedUser!.id,
       kind: "external",
       name:
@@ -519,7 +523,7 @@ export function registerPlaylistLinkRoutes(
         ).find((item) => item.id === externalPlaylistId)?.title ??
         "Imported playlist",
     });
-    const link = await database.orm.PlaylistLink.create({
+    const link = await database.orm.public.PlaylistLink.create({
       playlistId: playlist.id,
       accountId: account.id,
       externalPlaylistId,
@@ -547,13 +551,13 @@ export function registerPlaylistLinkRoutes(
   app.post<{ Params: { id: string } }>(
     "/api/playlists/:id/sync",
     async (request, reply) => {
-      const playlist = await database.orm.Playlist.first({
+      const playlist = await database.orm.public.Playlist.first({
         id: request.params.id,
         userId: request.authenticatedUser!.id,
         kind: "external",
       });
       if (!playlist) return reply.code(404).send();
-      const link = await database.orm.PlaylistLink.first({
+      const link = await database.orm.public.PlaylistLink.first({
         playlistId: playlist.id,
       });
       const account = link

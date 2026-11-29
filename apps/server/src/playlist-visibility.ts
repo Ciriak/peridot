@@ -4,7 +4,7 @@ export async function hiddenPlaylistIds(
   database: Database,
   userId: string,
 ): Promise<Set<string>> {
-  const accounts = await database.orm.PlaylistAccount.where({
+  const accounts = await database.orm.public.PlaylistAccount.where({
     userId,
     kind: "spotify-export",
   }).all();
@@ -15,7 +15,7 @@ export async function hiddenPlaylistIds(
       .filter((account) => account.enabled === 1)
       .map((account) => account.id),
   );
-  const links = await database.orm.PlaylistLink.where((link) =>
+  const links = await database.orm.public.PlaylistLink.where((link) =>
     link.accountId.in(accounts.map((account) => account.id)),
   ).all();
 
@@ -33,9 +33,9 @@ export async function playlistIsHidden(
   userId: string,
   playlistId: string,
 ): Promise<boolean> {
-  const link = await database.orm.PlaylistLink.first({ playlistId });
+  const link = await database.orm.public.PlaylistLink.first({ playlistId });
   if (!link) return false;
-  const account = await database.orm.PlaylistAccount.first({
+  const account = await database.orm.public.PlaylistAccount.first({
     id: link.accountId,
     userId,
     kind: "spotify-export",

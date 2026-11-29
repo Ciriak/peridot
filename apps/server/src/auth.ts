@@ -141,7 +141,7 @@ async function createSession(
 ): Promise<AuthSessionResponse> {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DURATION_MS);
-  await database.orm.Session.create({
+  await database.orm.public.Session.create({
     tokenHash: tokenHash(token),
     expiresAt,
     userId: user.id,
@@ -190,7 +190,7 @@ export async function registerAuthRoutes(
   app.get("/api/auth/status", async (): Promise<AuthStatusResponse> => ({
     requiresAdminUser:
       (
-        await database.orm.User.aggregate((aggregate) => ({
+        await database.orm.public.User.aggregate((aggregate) => ({
           count: aggregate.count(),
         }))
       ).count === 0,
@@ -213,7 +213,7 @@ export async function registerAuthRoutes(
       }
       if (
         (
-          await database.orm.User.aggregate((aggregate) => ({
+          await database.orm.public.User.aggregate((aggregate) => ({
             count: aggregate.count(),
           }))
         ).count > 0
@@ -227,7 +227,7 @@ export async function registerAuthRoutes(
         );
       }
       try {
-        const user = await database.orm.User.create({
+        const user = await database.orm.public.User.create({
           email,
           ...displayName,
           passwordHash: await hashPassword(password),
@@ -239,7 +239,7 @@ export async function registerAuthRoutes(
       } catch (error) {
         if (
           (
-            await database.orm.User.aggregate((aggregate) => ({
+            await database.orm.public.User.aggregate((aggregate) => ({
               count: aggregate.count(),
             }))
           ).count > 0
@@ -271,7 +271,7 @@ export async function registerAuthRoutes(
           message("api.message.invalidCredentials"),
         );
       }
-      const user = await database.orm.User.first({ email });
+      const user = await database.orm.public.User.first({ email });
       if (!user || !(await verifyPassword(password, user.passwordHash))) {
         return sendError(
           reply,
@@ -290,15 +290,15 @@ export async function registerAuthRoutes(
     async (request, reply): Promise<PasswordResetRequestResponse> => {
       const email = normalizeEmail(request.body?.email);
       if (email && passwordResetAllowed(email)) {
-        const user = await database.orm.User.first({ email });
+        const user = await database.orm.public.User.first({ email });
         if (user) {
           const token = randomBytes(32).toString("base64url");
           const expiresAt = new Date(Date.now() + PASSWORD_RESET_DURATION_MS);
           await database.transaction(async (transaction) => {
-            await transaction.orm.PasswordResetToken.where({
+            await transaction.orm.public.PasswordResetToken.where({
               userId: user.id,
             }).deleteAndCount();
-            await transaction.orm.PasswordResetToken.create({
+            await transaction.orm.public.PasswordResetToken.create({
               tokenHash: tokenHash(token),
               expiresAt,
               userId: user.id,
@@ -343,7 +343,7 @@ export async function registerAuthRoutes(
       }
 
       const tokenDigest = tokenHash(token);
-      const pending = await database.orm.PasswordResetToken.where({
+      const pending = await database.orm.public.PasswordResetToken.where({
         tokenHash: tokenDigest,
       }).first();
       if (!pending || pending.expiresAt <= new Date()) {
@@ -359,23 +359,27 @@ export async function registerAuthRoutes(
       const passwordHash = await hashPassword(password);
       const revokedSessionIds = await database.transaction(
         async (transaction) => {
-          const current = await transaction.orm.PasswordResetToken.where({
-            tokenHash: tokenDigest,
-          }).first();
+          const current = await transaction.orm.public.PasswordResetToken.where(
+            {
+              tokenHash: tokenDigest,
+            },
+          ).first();
           if (!current || current.expiresAt <= new Date()) return null;
 
-          const sessions = await transaction.orm.Session.where({
+          const sessions = await transaction.orm.public.Session.where({
             userId: current.userId,
           })
             .select("id")
             .all();
-          await transaction.orm.User.where({ id: current.userId }).update({
+          await transaction.orm.public.User.where({
+            id: current.userId,
+          }).update({
             passwordHash,
           });
-          await transaction.orm.PasswordResetToken.where({
+          await transaction.orm.public.PasswordResetToken.where({
             userId: current.userId,
           }).delete();
-          await transaction.orm.Session.where({
+          await transaction.orm.public.Session.where({
             userId: current.userId,
           }).delete();
           return sessions.map((session) => session.id);
@@ -413,7 +417,7 @@ export async function registerProtectedRoutes(
         ? authorization.slice(prefix.length)
         : "";
       const session = token
-        ? await database.orm.Session.where({
+        ? await database.orm.public.Session.where({
             tokenHash: tokenHash(token),
           })
             .include("user")
@@ -423,7 +427,7 @@ export async function registerProtectedRoutes(
         if (authorizeRequest?.(request)) return;
         if (
           (
-            await database.orm.User.aggregate((aggregate) => ({
+            await database.orm.public.User.aggregate((aggregate) => ({
               count: aggregate.count(),
             }))
           ).count === 0
@@ -437,7 +441,9 @@ export async function registerProtectedRoutes(
           );
         }
         if (session) {
-          await database.orm.Session.where({ id: session.id }).deleteAndCount();
+          await database.orm.public.Session.where({
+            id: session.id,
+          }).deleteAndCount();
         }
         return sendError(
           reply,
@@ -470,7 +476,7 @@ export async function registerProtectedRoutes(
         }
 
         const userId = request.authenticatedUser!.id;
-        const existing = await database.orm.User.first({
+        const existing = await database.orm.public.User.first({
           normalizedDisplayName: displayName.normalizedDisplayName,
         });
         if (existing && existing.id !== userId) {
@@ -484,9 +490,11 @@ export async function registerProtectedRoutes(
         }
 
         try {
-          await database.orm.User.where({ id: userId }).update(displayName);
+          await database.orm.public.User.where({ id: userId }).update(
+            displayName,
+          );
         } catch (error) {
-          const conflict = await database.orm.User.first({
+          const conflict = await database.orm.public.User.first({
             normalizedDisplayName: displayName.normalizedDisplayName,
           });
           if (conflict && conflict.id !== userId) {
@@ -501,7 +509,7 @@ export async function registerProtectedRoutes(
           throw error;
         }
 
-        const updated = await database.orm.User.where({
+        const updated = await database.orm.public.User.where({
           id: userId,
         }).firstOrThrow();
         request.authenticatedUser = publicUser(updated);
@@ -511,7 +519,7 @@ export async function registerProtectedRoutes(
     protectedApp.get(
       "/api/users/me/preferences",
       async (request): Promise<UserPreferencesResponse> => {
-        const user = await database.orm.User.where({
+        const user = await database.orm.public.User.where({
           id: request.authenticatedUser!.id,
         }).firstOrThrow();
         return publicPreferences(user);
@@ -530,12 +538,12 @@ export async function registerProtectedRoutes(
             message("api.message.invalidUserPreferences"),
           );
         }
-        await database.orm.User.where({
+        await database.orm.public.User.where({
           id: request.authenticatedUser!.id,
         }).update({
           likedTitlesOffline: likedTitlesOffline ? 1 : 0,
         });
-        const user = await database.orm.User.where({
+        const user = await database.orm.public.User.where({
           id: request.authenticatedUser!.id,
         }).firstOrThrow();
         return publicPreferences(user);
@@ -554,21 +562,21 @@ export async function registerProtectedRoutes(
             message("api.message.invalidUserPreferences"),
           );
         }
-        await database.orm.User.where({
+        await database.orm.public.User.where({
           id: request.authenticatedUser!.id,
         })
           .where((user) => user.likedTitlesOffline.isNull())
           .update({
             likedTitlesOffline: likedTitlesOffline ? 1 : 0,
           });
-        const user = await database.orm.User.where({
+        const user = await database.orm.public.User.where({
           id: request.authenticatedUser!.id,
         }).firstOrThrow();
         return publicPreferences(user);
       },
     );
     protectedApp.delete("/api/auth/session", async (request, reply) => {
-      await database.orm.Session.where({
+      await database.orm.public.Session.where({
         id: request.authenticatedSessionId!,
       }).delete();
       onSessionRevoked?.(request.authenticatedSessionId!);

@@ -33,13 +33,14 @@ test("administrators can update and validate the source refresh schedule", async
       fileLogging: {
         enabled: true,
         retentionDays: 5,
-        path: path.join(context.root, "peridot.log"),
+        path: path.join(context.dataDirectory, "peridot.log"),
       },
     });
 
-    const settings = await context.database.orm.ServerSetting.firstOrThrow({
-      id: "server",
-    });
+    const settings =
+      await context.database.orm.public.ServerSetting.firstOrThrow({
+        id: "server",
+      });
     assert.equal(settings.sourceRefreshEnabled, 0);
     assert.equal(settings.sourceRefreshCron, "15 4 * * *");
 
@@ -62,7 +63,7 @@ test("administrators can update and validate the source refresh schedule", async
     );
     assert.equal(
       (
-        await context.database.orm.ServerSetting.firstOrThrow({
+        await context.database.orm.public.ServerSetting.firstOrThrow({
           id: "server",
         })
       ).sourceRefreshCron,
@@ -90,7 +91,7 @@ test("administrators can update and validate scan worker threads", async () => {
     assert.deepEqual(updated.json().scanning, { workerCount: 5 });
     assert.equal(
       (
-        await context.database.orm.ServerSetting.firstOrThrow({
+        await context.database.orm.public.ServerSetting.firstOrThrow({
           id: "server",
         })
       ).scanWorkerCount,
@@ -122,7 +123,7 @@ test("administrators can update and validate scan worker threads", async () => {
 
 test("file logging is enabled by default and its retention can be configured", async () => {
   const context = await createTestContext();
-  const logPath = path.join(context.root, "peridot.log");
+  const logPath = path.join(context.dataDirectory, "peridot.log");
   try {
     const initial = await context.app.inject({
       method: "GET",
@@ -160,9 +161,11 @@ test("file logging is enabled by default and its retention can be configured", a
       retentionDays: 14,
       path: logPath,
     });
-    const stored = await context.database.orm.ServerSetting.firstOrThrow({
-      id: "server",
-    });
+    const stored = await context.database.orm.public.ServerSetting.firstOrThrow(
+      {
+        id: "server",
+      },
+    );
     assert.equal(stored.fileLoggingEnabled, 1);
     assert.equal(stored.fileLogRetentionDays, 14);
 
