@@ -1167,7 +1167,7 @@ export class LibraryScanner {
         );
       });
     } catch {
-      // The file remains counted as an error if even the fallback write fails.
+      return;
     }
   }
 

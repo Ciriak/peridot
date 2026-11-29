@@ -2,29 +2,10 @@
 
 ## 2026-11-29: PostgreSQL replaces SQLite for server state
 
-Peridot now uses Prisma 8's PostgreSQL target and a PostgreSQL 17 service in
-the supplied Compose deployment. Database name, user, and password are
-configured with `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`.
-Defaults are `peridotdb`, `peridot`, and `peridotpassword`. A complete
-`DATABASE_URL` connection-string override takes precedence.
-
-The PostgreSQL service stays on the private Compose network. `compose.dev.yaml`
-publishes it on host loopback only for source development and tests. The server
-image no longer requires SQLite native modules.
-
-Catalog state lives in the `postgres-data` volume. Artwork, logs, and the local
-credential-encryption key remain under `PERIDOT_DATA_DIR`, mounted at `/data` in
-containers. Decoupling these files from the database enables PostgreSQL without
-losing the existing credential and artwork lifecycle.
-
-This is a fresh database baseline. Existing SQLite data is intentionally not
-converted, and old SQLite files are left untouched for rollback to an older
-server image. SQLite WAL tuning, integrity recovery, checkpointing, and vacuum
-commands are removed. PostgreSQL migrations are transactional, and operators
-use `pg_dump` and `psql` for logical backup and restore.
-
-Server tests create a migrated template database and clone isolated databases
-from it. CI runs PostgreSQL alongside the server test matrix.
+Server state uses Prisma 8 with PostgreSQL 17. Defaults are
+`POSTGRES_DB=peridotdb`, `POSTGRES_USER=peridot`, and
+`POSTGRES_PASSWORD=peridotpassword`; `DATABASE_URL` overrides them. Existing
+SQLite data is not migrated, and SQLite recovery commands are removed.
 
 ## 2026-11-29: Playlist reads do not materialize database writes
 

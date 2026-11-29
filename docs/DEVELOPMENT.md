@@ -21,17 +21,15 @@ Development web runs at http://localhost:17430. Nuxt proxies API traffic to a
 private Fastify listener on port 17431. A built deployment serves the web
 application, API, audio, and realtime traffic from one listener on port 17430.
 
-PostgreSQL runs through Compose. For host-run development, start the database
-with the loopback-only development override:
+Start PostgreSQL for host-run development:
 
 ```sh
 docker compose -f compose.yaml -f compose.dev.yaml up -d postgres
 ```
 
-`POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` default to
-`peridotdb`, `peridot`, and `peridotpassword`. Set `DATABASE_URL` for a complete
-connection-string override. `PERIDOT_DATA_DIR` controls the local artwork,
-credential-key, and log directory.
+Defaults are `peridotdb`, `peridot`, and `peridotpassword`. `DATABASE_URL`
+overrides the connection; `PERIDOT_DATA_DIR` controls artwork, credentials, and
+logs.
 
 ## Sentry configuration
 
@@ -453,14 +451,8 @@ pnpm db:validate
 pnpm build
 ```
 
-Server tests create a migrated PostgreSQL template database and clone it for
-each isolated test context. `PERIDOT_TEST_DATABASE_URL` selects the PostgreSQL
-server used by the test harness. The variable is declared in `turbo.json` so
-Turborepo's strict environment mode forwards it to the server test task.
-
-This database target has one PostgreSQL baseline migration. Existing SQLite
-catalog data is not imported. Old SQLite files are left untouched and can only
-be read by an older Peridot image.
+`PERIDOT_TEST_DATABASE_URL` selects the test PostgreSQL server. It is declared
+in `turbo.json` for Turborepo.
 
 ## Database workflow
 
@@ -480,9 +472,7 @@ Review destructive operations before applying them. When data preservation is
 required, add an explicit transform in the rendered migration source and
 self-emit it before applying the migration.
 
-`pnpm db:check` verifies the live PostgreSQL marker and schema against the
-emitted contract. Prisma applies a migration run in one PostgreSQL transaction,
-so failures roll back the complete run.
+`pnpm db:check` verifies the live PostgreSQL marker and schema.
 
 Image pulls do not modify the database volume. Container replacement still
 stops active scans and tasks, so every deployment controller must send
@@ -490,12 +480,8 @@ stops active scans and tasks, so every deployment controller must send
 Compose file sets `stop_grace_period: 45s`; Coolify and other controllers that
 generate their own Compose file must set the same service option.
 
-PostgreSQL state lives in the `postgres-data` volume. Artwork, logs, and the
-credential-encryption key remain in `peridot-data` mounted at `/data`. Use
-`pg_dump` for logical backups and restore with `psql`. Keep `/data` and the
-database backup together when stored connector credentials must remain
-decryptable. Never change `POSTGRES_*` values and expect an initialized
-PostgreSQL volume to adopt them automatically.
+`postgres-data` stores PostgreSQL. `/data` stores artwork, logs, and the
+credential key. Use `pg_dump` and `psql` for backups and restores.
 
 ### Discover and release imports
 

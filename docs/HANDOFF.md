@@ -2,65 +2,28 @@
 
 ## PostgreSQL database target
 
-The server now uses Prisma 8's PostgreSQL target instead of SQLite.
-`compose.yaml` includes PostgreSQL 17 with private defaults for
-`POSTGRES_DB=peridotdb`, `POSTGRES_USER=peridot`, and
-`POSTGRES_PASSWORD=peridotpassword`; `compose.dev.yaml` provides a
-loopback-only port for host development.
-
-The contract has been regenerated, all ORM and SQL accessors use the
-PostgreSQL `public` namespace, and administrator media search uses
-case-insensitive `ilike`. The SQLite migration graph is replaced by one
-PostgreSQL baseline. SQLite WAL tuning, recovery, integrity checks, vacuum
-commands, and the pre-migration file snapshot path are removed. Logs, artwork,
-and credentials now derive from `PERIDOT_DATA_DIR` rather than the database
-URL.
-
-Tests use a migrated PostgreSQL template database and clone a unique database
-per test context. Startup media matching is disabled in generic test contexts
-so background backfill work does not race test assertions; scan-specific match
-work remains covered.
+The server uses PostgreSQL 17 with Compose defaults `peridotdb`, `peridot`, and
+`peridotpassword`. SQLite storage and recovery commands are removed. Existing
+SQLite data is not migrated.
 
 Checks completed:
 
-- `pnpm --filter @peridot/server typecheck`
-- Focused PostgreSQL URL and migration tests
-- Focused health, realtime, settings, source, and task tests
-- Full server suite serially with 266 passing tests
-- `pnpm db:migrate` against Compose PostgreSQL
-- `pnpm db:check`
-- `pnpm db:validate`
-- `docker compose -f compose.yaml -f compose.dev.yaml config`
-- `pnpm format:check`
-- `pnpm lint`
-- `pnpm typecheck`
-- `pnpm build`
-- Local Docker image build
-- Built server and built container health checks against Compose PostgreSQL
-- `pnpm exec turbo run test --filter=@peridot/server` with 266 passing tests
+- `pnpm exec turbo run test --filter=@peridot/server` (266 passing)
+- `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build`
+- `pnpm db:validate`, `pnpm db:check`, Compose and container health checks
 
 Known limits:
 
-- Existing SQLite catalog data is not converted.
-- Credentials are not decrypted without the matching `PERIDOT_DATA_DIR`
-  credential key or `PERIDOT_CREDENTIAL_KEY`.
-- Changing initialized PostgreSQL credentials requires an explicit database
-  role update or a new volume.
-- The workstation used Node 24.15.0, below the repository's supported 24.19
-  minimum. The normal parallel server run intermittently aborted the Jellyfin
-  file through that known Node loader bug; the file passed independently, the
-  complete suite passed with `--test-concurrency=1`, and the exact Turbo task
-  passed in a later run. CI uses Node 24.22.3.
+- SQLite data is not converted.
+- Local Node 24.15 can abort the Jellyfin file; CI uses Node 24.22.3.
 
 Uncommitted changes:
 
-- PostgreSQL runtime, contract, migration baseline, Compose, CI, tests, and
-  documentation.
+- Concise documentation rules and Turbo test database environment forwarding.
 
 Next:
 
-- Run the normal parallel server suite once on Node 24.22.3 to confirm the
-  environment-specific loader crash does not recur.
+- Rerun CI on Node 24.22.3.
 
 ## Catalog link test assertions match placeholder-aware UI
 
