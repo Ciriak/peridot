@@ -201,12 +201,12 @@ test("albums have list and detail routes with derived groups", async () => {
   assert.match(detailPage, /<LikeButton/);
   assert.match(
     detailPage,
-    /<LikeButton\s+class="absolute right-4 top-4"/,
+    /<LikeButton\s+v-if="!spotifyPlaceholder"\s+class="absolute right-4 top-4"/,
     "Album details place the like action at the top right of the header",
   );
   assert.match(
     detailPage,
-    /<AlbumContextMenu :album="album">\s+<section\s+aria-labelledby="album-heading"/,
+    /<AlbumContextMenu :album="album" :placeholder="spotifyPlaceholder">\s+<section\s+aria-labelledby="album-heading"/,
     "The whole album header is the context-menu trigger",
   );
   assert.doesNotMatch(

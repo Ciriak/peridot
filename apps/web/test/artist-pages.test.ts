@@ -44,7 +44,7 @@ test("artists have list and detail routes with artist-scoped content", async () 
   assert.match(detailPage, /artistMatches/);
   assert.match(
     detailPage,
-    /candidate\.localName\.toLowerCase\(\) === artistName\.value\.toLowerCase\(\),\s*\)\s*\?\?\s*matches\.find\(\s*\(candidate\) =>\s*candidate\.name\.toLowerCase\(\) === artistName\.value\.toLowerCase\(\)/,
+    /candidate\.localName\.toLowerCase\(\) === requestedName\.toLowerCase\(\),\s*\)\s*\?\?\s*matches\.find\(\s*\(candidate\) =>\s*candidate\.name\.toLowerCase\(\) === requestedName\.toLowerCase\(\)/,
     "Artist links resolve both library names and metadata display names",
   );
   assert.match(
@@ -127,7 +127,10 @@ test("artist names link from navigation and track lists", async () => {
     /labelKey: "navigation\.artists", to: "\/artists", icon: icons\.user/,
   );
   assert.match(layout, /currentPath\.value\.startsWith\(`\$\{target\}\/`\)/);
-  assert.match(albumDetail, /<TrackArtistLinks :artists="album\.artists" \/>/);
+  assert.match(
+    albumDetail,
+    /<TrackArtistLinks\s+:artists="album\.artists"\s+:placeholder="spotifyPlaceholder"\s*\/>/,
+  );
   assert.match(
     trackTable,
     /showArtists !== false[\s\S]*?item\.track\.mediaType === 'music'[\s\S]*?<TrackArtistLinks :artists="trackArtistNames\(item\.track\)" \/>/,
@@ -142,7 +145,7 @@ test("artist names link from navigation and track lists", async () => {
   assert.match(trackTable, /@dblclick\.stop/);
   assert.match(
     playlist,
-    /<TrackArtistLinks[\s\S]*:artists="trackArtistNames\(entry\.media\)"/,
+    /<TrackArtistLinks[\s\S]*trackArtistNames\(entry\.media\)[\s\S]*:placeholder="!entry\.media"/,
   );
   assert.match(
     addDialog,

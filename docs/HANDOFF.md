@@ -1,5 +1,32 @@
 # Peridot handoff
 
+## Catalog link test assertions match placeholder-aware UI
+
+The album, artist, shared catalog-link, and collection context-menu tests now
+assert the placeholder-aware markup and computed routes introduced for
+unmatched Spotify references. This restores the complete Web suite without
+removing placeholder navigation or menu behavior.
+
+Verification:
+
+- `pnpm --filter @peridot/web test` (356 passing)
+- `pnpm --filter @peridot/web typecheck`
+- Focused ESLint and Prettier checks on the four changed test files
+- `git diff --check`
+
+Known limits:
+
+- The local Node 24.15.0 runtime is below the supported minimum and emits the
+  existing engine warning.
+
+Uncommitted changes:
+
+- None after the CI fix commit.
+
+Next:
+
+- Confirm `@peridot/web#test` passes in CI after pushing the branch.
+
 ## Playlist reads no longer hit SQLite write locks
 
 Opening the Playlists page during a library scan or catalog projection could

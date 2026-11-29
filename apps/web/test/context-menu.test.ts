@@ -220,11 +220,14 @@ test("album and artist cards expose collection-aware context menus", async () =>
   assert.match(albumMenu, /albumId: props\.album\.id/);
   assert.match(albumMenu, /context\.likeAlbum/);
   assert.match(albumMenu, /context\.unlikeAlbum/);
-  assert.match(albumMenu, /albumRoute\(album\)/);
+  assert.match(
+    albumMenu,
+    /const albumMenuRoute = computed\([\s\S]*placeholderAlbumRoute\(props\.album\)[\s\S]*albumRoute\(props\.album\)/,
+  );
   assert.match(albumMenu, /context\.openAlbum/);
   assert.match(
     albumMenu,
-    /<NuxtLink :to="albumRoute\(album\)">\s+<Icon :icon="icons\.album"/,
+    /<NuxtLink :to="albumMenuRoute">\s+<Icon :icon="icons\.album"/,
   );
   assert.match(albumMenu, /useOfflineAlbum\(\(\) => props\.album\)/);
   assert.match(albumMenu, /@select="toggleAlbumOffline"/);
@@ -238,7 +241,11 @@ test("album and artist cards expose collection-aware context menus", async () =>
   assert.match(artistMenu, /artistId: artistSummary\.value\.id/);
   assert.match(artistMenu, /context\.likeArtist/);
   assert.match(artistMenu, /context\.unlikeArtist/);
-  assert.match(artistMenu, /artistRoute\(artistSummary\)/);
+  assert.match(
+    artistMenu,
+    /const artistMenuRoute = computed\([\s\S]*placeholderArtistRoute\(referenceName\.value\)[\s\S]*artistRoute\(artistSummary\.value\)/,
+  );
+  assert.match(artistMenu, /<NuxtLink :to="artistMenuRoute">/);
   assert.match(artistMenu, /context\.openArtist/);
   assert.match(artistMenu, /listArtistMetadataCandidates\(/);
   assert.match(artistMenu, /applyArtistMetadata\(/);
@@ -263,7 +270,7 @@ test("album and artist cards expose collection-aware context menus", async () =>
   );
   assert.match(
     albumPage,
-    /<AlbumContextMenu :album="album">\s+<section\s+aria-labelledby="album-heading"/,
+    /<AlbumContextMenu :album="album" :placeholder="spotifyPlaceholder">\s+<section\s+aria-labelledby="album-heading"/,
     "The entire album header card is the context-menu trigger",
   );
 });
