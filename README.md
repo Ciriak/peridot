@@ -30,14 +30,14 @@
 
    services:
      peridot:
-       image: ghcr.io/ciriak/peridot:${PERIDOT_CHANNEL:-stable}
+       image: "ghcr.io/ciriak/peridot:${PERIDOT_CHANNEL:-stable}"
        restart: unless-stopped
-     stop_grace_period: 45s
+       stop_grace_period: 45s
        ports:
          - "17430:17430"
        volumes:
-         - peridot-data:/data
-         - ./music:/music:ro
+         - "peridot-data:/data"
+         - "./music:/music:ro"
 
    volumes:
      peridot-data:
