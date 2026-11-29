@@ -25,13 +25,51 @@ export function createDatabase(databaseUrl: string): Database {
 
 export async function configureDatabase(database: Database): Promise<void> {
   await database.query(
-    database.raw.sql`PRAGMA busy_timeout = 5000`
+    database.raw.sql`PRAGMA busy_timeout = 15000`
       .returnsRow({ timeout: "sqlite/integer@1" })
       .build(),
   );
   await database.query(
     database.raw.sql`PRAGMA journal_mode = WAL`
       .returnsRow({ journal_mode: "sqlite/text@1" })
+      .build(),
+  );
+  await database.execute(
+    database.raw.sql`PRAGMA synchronous = FULL`.affectedCount().build(),
+  );
+  await database.execute(
+    database.raw.sql`PRAGMA checkpoint_fullfsync = ON`.affectedCount().build(),
+  );
+  await database.query(
+    database.raw.sql`PRAGMA wal_autocheckpoint = 1000`
+      .returnsRow({ wal_autocheckpoint: "sqlite/integer@1" })
+      .build(),
+  );
+  await database.query(
+    database.raw.sql`PRAGMA journal_size_limit = 67108864`
+      .returnsRow({ journal_size_limit: "sqlite/integer@1" })
+      .build(),
+  );
+  await database.query(
+    database.raw.sql`PRAGMA cell_size_check = ON`
+      .returnsRow({ cell_size_check: "sqlite/integer@1" })
+      .build(),
+  );
+}
+
+export async function checkpointDatabase(database: Database): Promise<void> {
+  await database.query(
+    database.raw.sql`PRAGMA busy_timeout = 15000`
+      .returnsRow({ timeout: "sqlite/integer@1" })
+      .build(),
+  );
+  await database.query(
+    database.raw.sql`PRAGMA wal_checkpoint(TRUNCATE)`
+      .returnsRow({
+        busy: "sqlite/integer@1",
+        log: "sqlite/integer@1",
+        checkpointed: "sqlite/integer@1",
+      })
       .build(),
   );
 }

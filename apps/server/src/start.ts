@@ -81,11 +81,41 @@ export async function startServer(
     app = null;
   }
 
+  function stopWithFailure(error: Error, message: string) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    setImmediate(async () => {
+      try {
+        await closeApp();
+      } catch (closeError) {
+        await reportFailure(closeError, {
+          message: "Could not close the Peridot server after a fatal error.",
+          component: "server",
+          operation: "shutdown",
+          ...failureLogFile,
+        }).catch(() => undefined);
+      }
+      await reportFailure(error, {
+        message,
+        component: "database",
+        operation: "runtime",
+        ...failureLogFile,
+        fields: { host, port, serveWeb },
+      }).catch(() => undefined);
+      process.exit(1);
+    });
+  }
+
   async function buildAndListen() {
     app = await buildApplication({
       restartServer: requestRestart,
       enableSourceRefreshScheduler: true,
       enableUpdateCheckScheduler: true,
+      onDatabaseCorruption: (error) =>
+        stopWithFailure(
+          error,
+          "The Peridot server stopped because its SQLite database is corrupt.",
+        ),
       ...(serveWeb ? { webRoot } : {}),
     });
     await app.listen({ port, host });
@@ -120,7 +150,18 @@ export async function startServer(
       process.once(signal, () => {
         if (shuttingDown) return;
         shuttingDown = true;
-        void closeApp();
+        void closeApp()
+          .then(() => process.exit(0))
+          .catch(async (error: unknown) => {
+            await reportFailure(error, {
+              message: "Could not close the Peridot server.",
+              component: "server",
+              operation: "shutdown",
+              ...failureLogFile,
+              fields: { host, port, serveWeb },
+            }).catch(() => undefined);
+            process.exit(1);
+          });
       });
     }
     return true;

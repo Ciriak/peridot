@@ -425,6 +425,7 @@ hand.
 
 ```sh
 pnpm db:generate
+pnpm db:check
 pnpm db:migrate
 pnpm db:migration:plan --name <snake_slug>
 pnpm db:migration:check
@@ -433,6 +434,45 @@ pnpm db:migration:check
 Review destructive operations before applying them. When data preservation is
 required, add an explicit transform in the rendered migration source and
 self-emit it before applying the migration.
+
+`pnpm db:check` runs SQLite's `quick_check`; pass `-- --full` to run
+`integrity_check`. `pnpm db:recover` creates a separate recovered database only
+when the source fails `quick_check`. It copies readable table rows, recreates
+the schema and indexes without traversing a malformed index, requires a full
+integrity check on the result, and leaves the source untouched. Use
+`-- --output <path>` to choose a different recovery file.
+
+With the server stopped, `pnpm db:recover -- --replace` archives the source
+database and its `-wal`, `-shm`, and `-journal` sidecars in the adjacent
+`backups` directory before installing the verified recovery. Recovery requires
+free disk space for a second database. If any application table cannot be read,
+the command fails without replacing or deleting the original. `pnpm db:vacuum`
+refuses malformed databases so it cannot hide the need for recovery.
+
+Startup runs `quick_check` before migration status and again after applying
+migrations. Set `PERIDOT_DB_INTEGRITY_CHECK=full` for `integrity_check`, or
+`off` to bypass the check during deliberate diagnosis. The production image
+allows 120 seconds for initial health and the Compose service allows 45 seconds
+for graceful shutdown.
+
+Image pulls do not modify the database volume. Container replacement does, so
+every deployment controller must send `SIGTERM` and allow at least 45 seconds
+before `SIGKILL`. This repository's Compose file sets `stop_grace_period: 45s`;
+Coolify and other controllers that generate their own Compose file must set the
+same service option. Docker's default 10-second timeout is insufficient when a
+large scan is active.
+
+SQLite continuity is scoped to the complete `peridot.db`, `peridot.db-wal`,
+`peridot.db-shm`, and `peridot.db-journal` set. A backup snapshot is a standalone
+database; when restoring one, remove or archive every sidecar belonging to the
+current database before opening the snapshot. Never run two writable Peridot
+instances against the same data directory or place that directory on a network
+filesystem. Use local persistent storage with reliable `fsync` behavior.
+
+The server explicitly configures WAL mode, `synchronous=FULL`, full-sync
+checkpoints, a 15-second busy timeout, cell-size checking, and a bounded WAL.
+Owned database connections checkpoint with `TRUNCATE` after tasks stop during a
+graceful shutdown.
 
 ### Discover and release imports
 

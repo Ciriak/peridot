@@ -1,5 +1,116 @@
 # Peridot handoff
 
+## SQLite malformed-database recovery
+
+The supplied HAR from `0.1.8-local.0` contains 16 HTTP 500 responses. They affect
+library sources, overview, quick picks, playlists, and recent playlists, and
+every response contains `database disk image is malformed`. Other catalog reads
+succeed, which is consistent with one or more damaged SQLite index pages rather
+than a single endpoint failing.
+
+Sentry confirms the current `peridot-server@0.1.10` production image on Node
+24.22.3 has the same failure. `PERIDOT-SERVER-3` contained 37 events between
+11:55:09 and 12:01:14 UTC across playlists, quick picks, albums, recent
+playlists, and library sources. The server started at 11:54:56 UTC; a library
+catalog projection task failed at 11:54:59 with the same database condition.
+The exception stack terminates in the Prisma 8 SQLite driver while reading a
+statement result, which supports index/page corruption rather than an
+album-specific query bug.
+
+The application does not have a query path that converts valid SQLite pages
+into malformed pages. The current image had already started with damaged
+persistent state: the first failure occurred during the startup catalog
+projection, before any album-specific request. The missing task cause was a
+separate observability defect, so task errors now retain their underlying cause.
+No matching current Node or Prisma SQLite corruption report was found upstream.
+SQLite's official corruption guide identifies mismatched hot journals/WAL,
+replacing a database without cleaning the original journal, broken filesystem
+locks, and storage that discards sync barriers as causes of this class of damage.
+
+Live host diagnostics identify the container replacement as the trigger. A
+library scan started at `11:30:55 UTC` and was still running when Coolify
+created the replacement container at `11:54:31 UTC`; the new process marked
+that scan interrupted at `11:54:59 UTC`. The generated Coolify Compose has no
+`stop_grace_period`, so Docker used its default 10-second limit. The replaced
+image predated the explicit WAL checkpoint and process-exit handling.
+
+A consistent SQLite backup of the live file reported corruption in four B-tree
+pages: `CatalogSearchTerm` page 33798 and `Media`/`MediaCopy` pages 98818-98820.
+Those are high-write tables used by the interrupted scan. The database volume
+is local ext4 on `/dev/mmcblk0p2`, with 29 GB free; ext4 is clean, Raspberry Pi
+throttling is `0x0`, and kernel logs contain no MMC, I/O, filesystem, or
+remount errors. The old container had already been removed, so its final exit
+code is no longer available, but the task timeline and default 10-second stop
+window identify forced recreation during active SQLite writes as the root-cause
+path. Pulling the image alone did not touch the volume.
+
+Added `pnpm db:check` for read-only quick or full integrity checks and
+`pnpm db:recover` for rebuilding a malformed database from readable table rows.
+Recovery copies table data without using damaged indexes, recreates schema
+objects and indexes, fully verifies the recovered file, and can archive the
+source plus WAL, SHM, and journal sidecars before replacement. Recovery refuses
+to overwrite an existing output file and does not replace the source unless
+`--replace` is explicitly passed. VACUUM now refuses malformed input.
+
+Added fail-closed durability safeguards: startup integrity checks before and
+after migrations, explicit full-synchronous WAL configuration, WAL truncation
+on graceful shutdown, task cause preservation, fatal shutdown on detected
+runtime corruption, a 45-second Compose stop grace period, and a longer initial
+Docker health window. Restore guidance now requires isolating the database from
+all stale sidecars.
+
+The old shutdown also waited for the complete catalog backfill before closing
+SQLite. The service now marks itself as closing first, stops incremental
+rebuilds at a track boundary, and leaves the projection version incomplete so
+the next startup can resume it instead of holding the process past Docker's stop
+deadline.
+
+Verification so far:
+
+- Server suite (266 passing), including recovery from a deliberately corrupted
+  SQLite index, verified replacement, durable WAL settings, shutdown
+  checkpointing, cancellable catalog backfill, and task-cause preservation
+- `pnpm typecheck`
+- `pnpm --filter @peridot/server typecheck`
+- `pnpm lint`
+- `pnpm format:check`
+- `pnpm version:check`
+- `pnpm db:validate` (3-migration graph current)
+- `pnpm --filter @peridot/server build`
+- `pnpm db:check` and healthy `pnpm db:recover -- --replace` against the local
+  development database
+- `pnpm db:migrate` against the local development database, including the new
+  pre-start integrity check
+- `docker compose config --quiet`
+- `git diff --check`
+
+Known limits:
+
+- Recovery must run with the server stopped, requires space for a second
+  database, and cannot recover rows whose table pages are unreadable.
+- The live server database was not accessed or modified.
+- The current Node 24.15.0 runtime emits the repository's unsupported-engine
+  warning; tests still passed.
+- The Docker image was not built locally because the Docker daemon is not
+  running.
+
+Uncommitted changes:
+
+- Database integrity and recovery scripts, package commands, VACUUM guard,
+  durable WAL settings, shutdown checkpointing, corruption fail-stop handling,
+  task-cause preservation, and behavioral tests.
+- Docker health/stop timing, Compose shutdown grace, environment documentation,
+  and user-facing database continuity guidance.
+- User recovery guidance, development notes, decision record, and this handoff.
+
+Next:
+
+- Set the Coolify-managed Peridot service to `stop_grace_period: 45s`; changing
+  the repository sample Compose does not alter a generated Coolify Compose file.
+- With owner authorization, publish these safeguards, reset the development
+  database, and verify startup, scan/task execution, graceful stop, WAL
+  truncation, and a clean restart.
+
 ## HTTP 500 Sentry reporting
 
 Thrown Fastify errors now use Sentry's Fastify integration and appear as

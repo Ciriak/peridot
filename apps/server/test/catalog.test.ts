@@ -576,6 +576,32 @@ test("catalog projection backfill yields to event-loop work", async () => {
   }
 });
 
+test("catalog shutdown cancels a pending backfill without marking it complete", async () => {
+  const context = await createTestContext();
+  const catalog = new CatalogService(
+    context.database,
+    new PlaybackTokenService(),
+  );
+  try {
+    await catalog.initialize();
+    await context.database.orm.CatalogState.where({ id: "catalog" }).update({
+      projectionVersion: 1,
+    });
+
+    const backfill = catalog.startBackfill();
+    await catalog.close();
+    await backfill;
+
+    const state = await context.database.orm.CatalogState.first({
+      id: "catalog",
+    });
+    assert.equal(state?.projectionVersion, 1);
+  } finally {
+    await catalog.close();
+    await context.close();
+  }
+});
+
 test("release identity groups varied track credits while preserving guest artists", async () => {
   const context = await createTestContext();
   const catalog = new CatalogService(

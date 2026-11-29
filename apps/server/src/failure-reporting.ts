@@ -38,7 +38,7 @@ interface FailureReportingDependencies {
 export interface FatalFailureOptions {
   message: string;
   component: "database" | "server";
-  operation: "migration" | "restart" | "startup";
+  operation: "migration" | "restart" | "runtime" | "shutdown" | "startup";
   fields?: Record<string, unknown>;
   logFilePath?: string;
 }

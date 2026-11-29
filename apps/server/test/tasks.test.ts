@@ -612,7 +612,8 @@ test("task failures and restart interruptions are visible in server logs", async
       logs.some(
         (entry) =>
           entry.level === "error" &&
-          entry.message.includes("Task failed: Broken Jellyfin sync."),
+          entry.message.includes("Task failed: Broken Jellyfin sync.") &&
+          entry.message.includes("Jellyfin request failed"),
       ),
     );
   } finally {

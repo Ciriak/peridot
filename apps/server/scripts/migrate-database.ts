@@ -11,6 +11,10 @@ import path from "node:path";
 import { DatabaseSync, backup } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import {
+  assertDatabaseIntegrity,
+  type IntegrityCheck,
+} from "./database-integrity.js";
+import {
   assertPrismaSuccess,
   parsePrismaResult,
   runPrismaCommand,
@@ -38,6 +42,7 @@ interface RunMigrationsOptions {
   databaseUrl?: string;
   advanceRef?: string;
   backupDirectory?: string;
+  integrityCheck?: IntegrityCheck | false;
   now?: Date;
   info?: (message: string) => void;
 }
@@ -68,6 +73,30 @@ async function ensureDatabaseFile(databasePath: string): Promise<void> {
   await mkdir(path.dirname(databasePath), { recursive: true });
   const databaseFile = await open(databasePath, "a");
   await databaseFile.close();
+}
+
+function configuredIntegrityCheck(
+  requested: IntegrityCheck | false | undefined,
+): IntegrityCheck | false {
+  if (requested !== undefined) return requested;
+  const configured =
+    process.env.PERIDOT_DB_INTEGRITY_CHECK?.trim().toLowerCase();
+  if (!configured || configured === "quick") return "quick_check";
+  if (configured === "full") return "integrity_check";
+  if (configured === "off" || configured === "false") return false;
+  throw new Error(
+    "PERIDOT_DB_INTEGRITY_CHECK must be quick, full, off, or false",
+  );
+}
+
+async function verifyExistingDatabase(
+  databasePath: string,
+  check: IntegrityCheck | false,
+  info: (message: string) => void,
+): Promise<void> {
+  if (!check || (await stat(databasePath)).size === 0) return;
+  assertDatabaseIntegrity(databasePath, check);
+  info(`SQLite ${check} passed before startup.`);
 }
 
 async function readMigrationStatus(
@@ -202,11 +231,14 @@ export async function runPendingMigrations({
   databaseUrl = process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL,
   advanceRef,
   backupDirectory,
+  integrityCheck,
   now = new Date(),
   info = console.log,
 }: RunMigrationsOptions = {}): Promise<MigrationRunResult> {
   const databasePath = databasePathFromUrl(databaseUrl);
   await ensureDatabaseFile(databasePath);
+  const check = configuredIntegrityCheck(integrityCheck);
+  await verifyExistingDatabase(databasePath, check, info);
   const removedBackups = await pruneMigrationBackups(
     backupDirectory ?? path.join(path.dirname(databasePath), "backups"),
     databasePath,
@@ -255,6 +287,10 @@ export async function runPendingMigrations({
   if (advanceRef) args.push("--advance-ref", advanceRef);
   await runPrismaCommand(args);
   info(`Applied ${pending.length} pending database migration(s).`);
+  if (check) {
+    assertDatabaseIntegrity(databasePath, check);
+    info(`SQLite ${check} passed after migrations.`);
+  }
 
   return { pendingCount: pending.length, backupPath };
 }

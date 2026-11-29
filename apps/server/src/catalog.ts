@@ -610,7 +610,7 @@ export class CatalogService {
 
   async rebuildAll(reason: CatalogChange["reason"] = "reset") {
     let offset = 0;
-    while (true) {
+    while (!this.closing) {
       const tracks = await this.database.orm.Media.orderBy((track) =>
         track.id.asc(),
       )
@@ -619,12 +619,14 @@ export class CatalogService {
         .all();
       if (!tracks.length) break;
       for (const track of tracks) {
+        if (this.closing) return;
         await this.reindexMedia(track.id, reason);
         await yieldToEventLoop();
       }
       offset += tracks.length;
       if (tracks.length < BACKFILL_BATCH_SIZE) break;
     }
+    if (this.closing) return;
     await this.database.orm.CatalogState.where({
       id: CATALOG_STATE_ID,
     }).update({ projectionVersion: PROJECTION_VERSION });
@@ -1855,11 +1857,11 @@ export class CatalogService {
   }
 
   async close() {
+    this.closing = true;
     await this.backfillPromise;
     if (this.changeTimer) clearTimeout(this.changeTimer);
     this.changeTimer = undefined;
     await this.flushChanges();
-    this.closing = true;
     await this.flushTail;
   }
 
@@ -3173,23 +3175,38 @@ export class CatalogService {
     const state = await this.database.orm.CatalogState.first({
       id: CATALOG_STATE_ID,
     });
-    if (!state || state.projectionVersion >= PROJECTION_VERSION) return;
+    if (
+      this.closing ||
+      !state ||
+      state.projectionVersion >= PROJECTION_VERSION
+    ) {
+      return;
+    }
     let offset = 0;
-    while (true) {
+    let completed = false;
+    while (!this.closing) {
       const tracks = await this.database.orm.Media.orderBy((track) =>
         track.id.asc(),
       )
         .offset(offset)
         .limit(BACKFILL_BATCH_SIZE)
         .all();
-      if (!tracks.length) break;
+      if (!tracks.length) {
+        completed = true;
+        break;
+      }
       for (const track of tracks) {
+        if (this.closing) return;
         await this.reindexMedia(track.id);
         await yieldToEventLoop();
       }
       offset += tracks.length;
-      if (tracks.length < BACKFILL_BATCH_SIZE) break;
+      if (tracks.length < BACKFILL_BATCH_SIZE) {
+        completed = true;
+        break;
+      }
     }
+    if (!completed || this.closing) return;
     await this.database.orm.CatalogState.where({
       id: CATALOG_STATE_ID,
     }).update({ projectionVersion: PROJECTION_VERSION });

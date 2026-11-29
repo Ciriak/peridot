@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -25,6 +25,20 @@ test("vacuuming reclaims deleted blob pages", async () => {
     assert.equal(result.beforeBytes, before.size);
     assert.equal(result.afterBytes, (await stat(databasePath)).size);
     assert.ok(result.afterBytes < result.beforeBytes);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("vacuum refuses a malformed database", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "peridot-vacuum-"));
+  const databasePath = path.join(root, "peridot.db");
+  try {
+    await writeFile(databasePath, "not a SQLite database");
+    await assert.rejects(
+      vacuumDatabase(`file:${databasePath.replaceAll("\\", "/")}`),
+      /SQLite quick_check failed/,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

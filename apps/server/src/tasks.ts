@@ -9,6 +9,8 @@ import {
   type TaskStatus,
 } from "@peridot/contracts";
 import type { Database } from "./database.js";
+import { isDatabaseCorruption } from "./database-errors.js";
+import { summarizeError } from "./error-format.js";
 import {
   message,
   normalizeMessageDescriptor,
@@ -88,8 +90,9 @@ export class TaskExecutionError extends Error {
     message: string,
     readonly status: "failed" | "interrupted" | "stopped" = "failed",
     readonly messageDescriptor?: MessageDescriptor,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = "TaskExecutionError";
   }
 }
@@ -668,6 +671,7 @@ export class TaskService {
       }
     }
     const summary = boundedText(failure.message, MAX_FAILURE_SUMMARY_LENGTH);
+    const diagnostic = failure.cause ? summarizeError(failure.cause) : null;
     const failed = await this.database.orm.Task.where({
       id,
       status: "running",
@@ -680,7 +684,9 @@ export class TaskService {
     if (failed === 0) return;
     this.logPublisher?.(
       failure.status === "interrupted" ? "warn" : "error",
-      `Task ${failure.status}: ${task.title}. ${summary}`,
+      `Task ${failure.status}: ${task.title}. ${summary}${
+        diagnostic ? ` ${diagnostic}` : ""
+      }`,
     );
     this.publishTask(id, true);
   }
@@ -955,7 +961,23 @@ export class TaskService {
           await this.complete(running.id, result ?? {});
         }
       } catch (error) {
-        const current = await this.database.orm.Task.first({ id: running.id });
+        let current: TaskRow | null;
+        try {
+          current = await this.database.orm.Task.first({ id: running.id });
+        } catch (lookupError) {
+          if (
+            isDatabaseCorruption(error) ||
+            isDatabaseCorruption(lookupError)
+          ) {
+            this.logPublisher?.(
+              "error",
+              `Database corruption while running task: ${running.title}. ${
+                summarizeError(lookupError) ?? "The task state is unreadable."
+              }`,
+            );
+          }
+          throw lookupError;
+        }
         if (current?.status === "running" && !this.stopping) {
           const failure =
             error instanceof TaskExecutionError
@@ -964,6 +986,7 @@ export class TaskService {
                   "The task could not be completed.",
                   "failed",
                   message("api.message.taskFailedGeneric"),
+                  { cause: error },
                 );
           await this.retryOrFail(running.id, failure);
         }

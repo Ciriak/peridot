@@ -19,10 +19,15 @@ import {
 } from "./connectors.js";
 import { CredentialStore } from "./credential-store.js";
 import {
+  checkpointDatabase,
   configureDatabase,
   createDatabase,
   type Database,
 } from "./database.js";
+import {
+  databaseCorruptionFromLog,
+  isDatabaseCorruption,
+} from "./database-errors.js";
 import { DiscogsClient, DiscogsResolver } from "./discogs.js";
 import { MediaMatchService } from "./duplicate-detection.js";
 import { registerLibraryRoutes } from "./library-routes.js";
@@ -97,6 +102,7 @@ export interface BuildAppOptions {
   enableUpdateCheckScheduler?: boolean;
   updateCheckSchedulerOptions?: UpdateCheckSchedulerOptions;
   updateService?: UpdateService;
+  onDatabaseCorruption?: (error: Error) => void;
   webRoot?: string;
 }
 
@@ -252,6 +258,8 @@ export async function buildApp(options: BuildAppOptions = {}) {
       logBuffer.add(level, message);
       if (level === "error") {
         captureBackgroundError(message, "task", { logLevel: level });
+        const corruption = databaseCorruptionFromLog(message);
+        if (corruption) options.onDatabaseCorruption?.(corruption);
       }
     },
   );
@@ -321,8 +329,13 @@ export async function buildApp(options: BuildAppOptions = {}) {
   await app.register(websocket, {
     options: { maxPayload: 16 * 1024 },
   });
-  app.addHook("onError", async (request) => {
+  app.addHook("onError", async (request, _reply, error) => {
     httpErrorReporter.observeError(request);
+    if (isDatabaseCorruption(error)) {
+      options.onDatabaseCorruption?.(
+        error instanceof Error ? error : new Error(String(error)),
+      );
+    }
   });
   app.addHook("onResponse", async (request, reply) => {
     const loggedUrl = redactRealtimeTicket(redactPlaybackToken(request.url));
@@ -476,6 +489,18 @@ export async function buildApp(options: BuildAppOptions = {}) {
       await tasks.close();
       await catalog.close();
       await artworkCache.close();
+      if (ownsDatabase) {
+        try {
+          await checkpointDatabase(database);
+        } catch (error) {
+          logBuffer.add(
+            "error",
+            `Database WAL checkpoint failed: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+      }
       await logBuffer.close();
     } finally {
       await flushSentry();

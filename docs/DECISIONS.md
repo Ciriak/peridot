@@ -1,5 +1,54 @@
 # Peridot decisions
 
+## 2026-11-29: SQLite corruption fails closed and shutdown checkpoints the WAL
+
+Production opens SQLite with explicit WAL, full synchronous commits, full-sync
+checkpoints, cell-size checking, and a bounded WAL. The migration entrypoint
+runs `quick_check` before using an existing database and after applying pending
+migrations. A corrupt database stops startup instead of allowing every
+independent catalog query to fail with HTTP 500.
+
+Request and task failures are inspected for SQLite corruption. Once corruption
+is detected, the server closes cleanly, reports the original error, and exits
+nonzero so the container cannot continue writing into a damaged file. During a
+normal shutdown, all tasks and catalog work stop before the owned connection
+runs `wal_checkpoint(TRUNCATE)` and closes. Compose allows 45 seconds for this
+path.
+
+Catalog shutdown marks the service as closing before waiting for background
+work. A running backfill stops at the current track boundary and leaves the
+projection version incomplete, so the next startup resumes it. Shutdown never
+waits for a full 70,000-track backfill or records an unfinished projection as
+complete.
+
+Image downloads are separated from deployment recreation. Deployment
+controllers must add at least a 45-second stop grace period; a generated
+Coolify Compose file is not changed by the repository's own sample Compose.
+The application still exits explicitly after `app.close()`, but the controller
+must provide enough time for active scans and the final WAL checkpoint.
+
+Restoring SQLite requires replacing the complete database generation. A `.db`
+snapshot must never be paired with WAL, SHM, or journal files from a newer or
+different database. Development guidance requires local persistent storage,
+explicit sidecar cleanup, and only one writable Peridot instance per data
+directory.
+
+## 2026-11-29: SQLite recovery is explicit and preserves the malformed source
+
+Peridot recovers malformed SQLite catalog files by copying readable table rows
+into a separate database and rebuilding indexes from those rows. Replaying or
+walking a corrupt index can fail again, while a table scan usually remains
+readable when only index pages are damaged. The recovered file must pass a full
+SQLite integrity check before replacement.
+
+Recovery never runs automatically during startup. It creates a new database,
+retains the original database and sidecars in `backups`, and replaces the live
+file only when the operator supplies `--replace` with the server stopped. This
+keeps a damaged catalog available for manual inspection and makes data mutation
+an explicit administrative action. VACUUM and related maintenance refuse a
+malformed database instead of treating corruption as ordinary free-space
+cleanup.
+
 ## 2026-11-27: Logout navigation does not wait for cleanup
 
 Profile logout clears the session cookies synchronously and starts navigation

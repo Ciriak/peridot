@@ -2,6 +2,7 @@ import { stat, statfs } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { assertDatabaseIntegrity } from "./database-integrity.js";
 import { databasePathFromUrl } from "./migrate-database.js";
 
 export interface VacuumDatabaseResult {
@@ -14,6 +15,7 @@ export async function vacuumDatabase(
   databaseUrl = process.env.DATABASE_URL ?? "file:./peridot.db",
 ): Promise<VacuumDatabaseResult> {
   const databasePath = databasePathFromUrl(databaseUrl);
+  assertDatabaseIntegrity(databasePath);
   const before = await stat(databasePath);
   const filesystem = await statfs(path.dirname(databasePath), { bigint: true });
   const freeBytes = BigInt(filesystem.bavail) * BigInt(filesystem.bsize);
