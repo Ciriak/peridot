@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { resolveSentryRuntimeOptions } from "../src/sentry-options.js";
 
@@ -23,4 +24,20 @@ test("server Sentry monitoring chooses environment-sensitive sampling", () => {
   assert.equal(production?.tracesSampleRate, 0.1);
   assert.equal(production?.environment, "production");
   assert.equal(production?.release, "v1.2.3");
+});
+
+test("published server images embed the configured server DSN", async () => {
+  const [dockerfile, workflow, compose] = await Promise.all([
+    readFile(new URL("../../../Dockerfile", import.meta.url), "utf8"),
+    readFile(
+      new URL("../../../.github/workflows/ci.yml", import.meta.url),
+      "utf8",
+    ),
+    readFile(new URL("../../../compose.yaml", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(dockerfile, /ARG SENTRY_DSN=/);
+  assert.match(dockerfile, /SENTRY_DSN=\$\{SENTRY_DSN\}/);
+  assert.match(workflow, /SENTRY_DSN=\$\{\{ secrets\.SENTRY_DSN \}\}/);
+  assert.doesNotMatch(compose, /SENTRY_DSN/);
 });

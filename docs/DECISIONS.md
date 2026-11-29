@@ -38,6 +38,19 @@ The package engine range requires `>=24.19.0 <25`, and CI reads the runtime from
 one workflow-level version value so future Node updates are made once. Older
 Node 24 releases remain unsupported until they are upgraded past the fix.
 
+## 2026-11-29: Server Sentry DSN ships in published images
+
+The owner requires published Peridot server images to report without any
+deployment-time Sentry configuration. CI passes the `SENTRY_DSN` repository
+secret into the final Docker runtime environment, and Compose no longer injects
+an empty value that would disable it.
+
+A Sentry DSN is an event-ingestion identifier rather than an authentication
+credential, but it can be extracted from a public image and used to submit
+events. Self-hosted deployments therefore report to the project owner's
+`peridot-server` Sentry project by default. Local source runs and custom image
+builds remain Sentry-disabled when the DSN is unset.
+
 ## 2026-11-27: Sentry is optional and configured by environment
 
 Peridot uses separate `peridot-web` and `peridot-server` Sentry projects. The
@@ -51,9 +64,8 @@ automatic collection.
 
 `NUXT_PUBLIC_SENTRY_DSN` is embedded into browser builds because a Sentry DSN is
 a public event-ingestion identifier. `SENTRY_AUTH_TOKEN` is available only to
-the build for source-map upload. `SENTRY_DSN` stays in the server runtime
-environment and is never baked into the public container image, so self-hosted
-deployments do not report to the project owner's Sentry organization.
+the build for source-map upload. The original runtime-only server DSN decision
+was superseded on 2026-11-29.
 
 Development traces and session replays sample at 100%. Production traces and
 non-error replays sample at 10%, while error-triggered replay sampling remains

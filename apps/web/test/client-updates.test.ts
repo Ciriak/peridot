@@ -132,6 +132,7 @@ test("CI publishes signed Android and desktop update artifacts", async () => {
     workflow,
     /sentry_auth_token=\$\{\{ secrets\.SENTRY_AUTH_TOKEN \}\}/,
   );
+  assert.match(workflow, /SENTRY_DSN=\$\{\{ secrets\.SENTRY_DSN \}\}/);
   assert.match(workflow, /verify-sentry:/);
   assert.match(workflow, /SENTRY_DSN: \$\{\{ secrets\.SENTRY_DSN \}\}/);
   assert.match(workflow, /test -n "\$SENTRY_DSN"/);

@@ -26,22 +26,24 @@ or default folder source.
 
 ## Sentry configuration
 
-Sentry is optional. Leave these variables unset to run without any Sentry SDK
-initialization:
+Sentry is optional for local source builds. Published server images include the
+owner's configured server DSN and need no deployment-time Sentry variable.
 
-- `SENTRY_DSN`: server-side runtime DSN. Supply it to the deployed container
-  through the deployment environment or Compose `.env`; it is not embedded in
-  the image.
+- `SENTRY_DSN`: server-side DSN passed from the CI repository secret into the
+  published runtime image. A Sentry DSN is an event-ingestion identifier rather
+  than an authentication credential, but it remains extractable from the public
+  image. Local source runs can explicitly set it in their process environment.
 - `NUXT_PUBLIC_SENTRY_DSN`: public browser DSN. It is read when the web,
   desktop, and Android web bundles are generated.
 - `SENTRY_AUTH_TOKEN`: build-only organization token used to upload browser
   source maps. Do not expose it to application runtime code or commit it.
 
-The GitHub Actions workflow reads `NUXT_PUBLIC_SENTRY_DSN` and
-`SENTRY_AUTH_TOKEN` from repository secrets on pushes. It also verifies that the
-runtime `SENTRY_DSN` repository secret is configured before publishing server
-images. The server DSN remains runtime-only and must be passed to the running
-container by the deployment environment; it is not embedded in the image.
+The GitHub Actions workflow reads `SENTRY_DSN`,
+`NUXT_PUBLIC_SENTRY_DSN`, and `SENTRY_AUTH_TOKEN` from repository secrets on
+pushes. It verifies that the server DSN is configured before publishing images
+and passes it into the final Docker runtime environment. Docker Compose does not
+require or override `SENTRY_DSN`; a container operator can still provide an
+explicit runtime override when needed.
 
 The migration entrypoint initializes Sentry before database access. Fatal
 database migration, runtime configuration, and server startup failures are

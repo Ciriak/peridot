@@ -8,17 +8,19 @@ create grouped error issues with method, route, status, request ID, sanitized
 path, and response time. Fastify errors are marked before response completion
 so the handled-5xx path cannot report the same failure twice.
 
-CI now validates that the runtime `SENTRY_DSN` repository secret exists before
-publishing server images. The DSN remains runtime-only and is not baked into the
-image.
+CI now validates that the `SENTRY_DSN` repository secret exists and passes it
+into the final server image runtime environment. Published images no longer
+require a deployment-time Sentry variable, and Compose no longer overrides the
+embedded value with an empty string. The DSN is extractable from the public
+image, so self-hosted installations now report to the owner's server Sentry
+project by default.
 
 Verification:
 
-- `pnpm --filter @peridot/server test` (255 passing)
-- `pnpm --filter @peridot/web test` (348 passing)
+- Focused server Sentry tests (3 passing, including the embedded-image check)
+- Focused web CI regression test
 - `pnpm --filter @peridot/server typecheck`
-- `pnpm --filter @peridot/server build`
-- `pnpm version:check` (Peridot 0.1.8)
+- `pnpm version:check` (Peridot 0.1.10)
 - `pnpm lint`
 - `pnpm format:check`
 - `git diff --check`
@@ -27,19 +29,22 @@ Verification:
 Known limits:
 
 - The local test environment does not deliver live events to Sentry.
+- A local Docker image build was not run because the Docker daemon is
+  unavailable in this environment.
 - Local verification used Node 24.15.0, below the repository's supported
   Node 24.19.0 minimum, and emitted the existing engine warning.
 
-Uncommitted changes:
+Included in this change:
 
 - Fastify exception instrumentation, handled-5xx reporting, tests, CI secret
-  validation, development guidance, decisions, version synchronization, and
-  this handoff.
+  embedding, Compose cleanup, development guidance, decisions, version
+  synchronization, and this handoff.
 
 Next:
 
-- Deploy an image with `SENTRY_DSN`, request a handled 5xx and a thrown 5xx, and
-  confirm each appears once in the `peridot-server` project.
+- Publish Peridot 0.1.10, pull it without a deployment-time `SENTRY_DSN`, request
+  a handled 5xx and a thrown 5xx, and confirm each appears once in the
+  `peridot-server` project.
 
 ## Resilient startup reporting and structured logs
 

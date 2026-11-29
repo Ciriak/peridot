@@ -555,6 +555,7 @@ jobs:
             PERIDOT_BUILD_TAG=${{ github.ref_type == 'tag' && github.ref_name || '' }}
             PERIDOT_BUILD_COMMIT=${{ github.sha }}
             PERIDOT_VERSION=${{ steps.version.outputs.value }}
+            SENTRY_DSN=${{ secrets.SENTRY_DSN }}
             NUXT_PUBLIC_SENTRY_DSN=${{ secrets.NUXT_PUBLIC_SENTRY_DSN }}
           secrets: |
             sentry_auth_token=${{ secrets.SENTRY_AUTH_TOKEN }}
