@@ -455,7 +455,8 @@ pnpm build
 
 Server tests create a migrated PostgreSQL template database and clone it for
 each isolated test context. `PERIDOT_TEST_DATABASE_URL` selects the PostgreSQL
-server used by the test harness.
+server used by the test harness. The variable is declared in `turbo.json` so
+Turborepo's strict environment mode forwards it to the server test task.
 
 This database target has one PostgreSQL baseline migration. Existing SQLite
 catalog data is not imported. Old SQLite files are left untouched and can only
