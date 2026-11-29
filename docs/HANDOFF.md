@@ -37,6 +37,7 @@ Checks completed:
 - `pnpm build`
 - Local Docker image build
 - Built server and built container health checks against Compose PostgreSQL
+- `pnpm exec turbo run test --filter=@peridot/server` with 266 passing tests
 
 Known limits:
 
@@ -47,8 +48,9 @@ Known limits:
   role update or a new volume.
 - The workstation used Node 24.15.0, below the repository's supported 24.19
   minimum. The normal parallel server run intermittently aborted the Jellyfin
-  file through that known Node loader bug; the file passed independently and
-  the complete suite passed with `--test-concurrency=1`. CI uses Node 24.22.3.
+  file through that known Node loader bug; the file passed independently, the
+  complete suite passed with `--test-concurrency=1`, and the exact Turbo task
+  passed in a later run. CI uses Node 24.22.3.
 
 Uncommitted changes:
 
