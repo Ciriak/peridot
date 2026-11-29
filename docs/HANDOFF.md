@@ -1,5 +1,46 @@
 # Peridot handoff
 
+## HTTP 500 Sentry reporting
+
+Thrown Fastify errors now use Sentry's Fastify integration and appear as
+unhandled Sentry issues. Successful HTTP 5xx responses that do not throw also
+create grouped error issues with method, route, status, request ID, sanitized
+path, and response time. Fastify errors are marked before response completion
+so the handled-5xx path cannot report the same failure twice.
+
+CI now validates that the runtime `SENTRY_DSN` repository secret exists before
+publishing server images. The DSN remains runtime-only and is not baked into the
+image.
+
+Verification:
+
+- `pnpm --filter @peridot/server test` (255 passing)
+- `pnpm --filter @peridot/web test` (348 passing)
+- `pnpm --filter @peridot/server typecheck`
+- `pnpm --filter @peridot/server build`
+- `pnpm version:check` (Peridot 0.1.8)
+- `pnpm lint`
+- `pnpm format:check`
+- `git diff --check`
+- Repository secret `SENTRY_DSN` confirmed present with `gh secret list`
+
+Known limits:
+
+- The local test environment does not deliver live events to Sentry.
+- Local verification used Node 24.15.0, below the repository's supported
+  Node 24.19.0 minimum, and emitted the existing engine warning.
+
+Uncommitted changes:
+
+- Fastify exception instrumentation, handled-5xx reporting, tests, CI secret
+  validation, development guidance, decisions, version synchronization, and
+  this handoff.
+
+Next:
+
+- Deploy an image with `SENTRY_DSN`, request a handled 5xx and a thrown 5xx, and
+  confirm each appears once in the `peridot-server` project.
+
 ## Resilient startup reporting and structured logs
 
 Database migrations now use an instrumented entrypoint, so migration failures
