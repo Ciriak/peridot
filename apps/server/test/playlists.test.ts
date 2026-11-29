@@ -717,6 +717,41 @@ test("external playlist references use non-playable media drafts and resolve by 
   }
 });
 
+test("playlist reads do not create missing external media drafts", async () => {
+  const context = await createTestContext();
+  try {
+    const playlist = await createPlaylist(context);
+    await context.database.orm.PlaylistItem.create({
+      playlistId: playlist.id,
+      position: 0,
+      identityKey: "spotify:snapshot-only",
+      mediaId: null,
+      externalProvider: "spotify",
+      externalTrackId: "snapshot-only",
+      matchStatus: "unmatched",
+      snapshotTitle: "Snapshot only",
+      snapshotArtist: "Imported artist",
+      snapshotAlbum: "Imported album",
+      snapshotDuration: 180_000,
+    });
+    const mediaCount = (await context.database.orm.Media.all()).length;
+
+    const response = await context.app.inject({
+      method: "GET",
+      url: `/api/playlists/${playlist.id}`,
+      headers: context.authorization,
+    });
+
+    assert.equal(response.statusCode, 200);
+    const detail = response.json<PlaylistDetailResponse>();
+    assert.equal(detail.entries[0]?.title, "Snapshot only");
+    assert.equal(detail.entries[0]?.media, null);
+    assert.equal((await context.database.orm.Media.all()).length, mediaCount);
+  } finally {
+    await context.close();
+  }
+});
+
 test("playlist summaries expose at most nine distinct covers in playlist order", async () => {
   const context = await createTestContext();
   try {

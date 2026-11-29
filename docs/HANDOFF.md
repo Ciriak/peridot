@@ -1,5 +1,43 @@
 # Peridot handoff
 
+## Playlist reads no longer hit SQLite write locks
+
+Opening the Playlists page during a library scan or catalog projection could
+return HTTP 500 with `database is locked`. The route rendered every imported
+playlist and lazily created missing external media drafts while responding.
+With thousands of unmatched references, the read request performed thousands
+of individual queries and writes, then collided with the active catalog writer.
+
+Playlist list and detail reads are now write-free. External references are
+matched with batched, provider-scoped reads, and entries without a media draft
+return their saved snapshot with `media: null`, which the existing playlist UI
+already supports. Explicit add, import, and synchronization paths still create
+media drafts.
+
+Verification:
+
+- Live authenticated `GET /api/playlists?limit=100&offset=0` against the
+  development database during a 71,313-file library scan returned 200 with 18
+  playlist items in 1.5 seconds
+- Focused playlist, connector, and Spotify import server suites (16 passing)
+- `pnpm --filter @peridot/server typecheck`
+- Focused ESLint and Prettier checks on the changed source and test files
+
+Known limits:
+
+- Legacy playlist entries whose draft media was never created remain
+  snapshot-only until the playlist is added to again, synchronized, or
+  re-imported.
+- The local runtime is Node 24.15.0, below the repository-supported minimum,
+  and emits the existing engine warning.
+
+Uncommitted changes:
+
+- Write-free batched external-reference resolution in `playlist-routes.ts`.
+- A regression test proving playlist reads do not create media rows.
+- The decision record and this handoff. Concurrent playlist, import, catalog,
+  and UI work remains in the worktree and was preserved.
+
 ## Spotify playlist actions
 
 Each imported Spotify playlist now has a three-dot menu in Settings → Library.

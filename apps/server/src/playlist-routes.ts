@@ -382,16 +382,53 @@ function snapshotArtistNames(value: string): string[] {
   return artists.length ? artists : [value];
 }
 
-async function matchingExternalTrack(
+function externalTrackKey(provider: string, externalTrackId: string): string {
+  return `${provider.trim().toLowerCase()}\u0000${externalTrackId}`;
+}
+
+async function matchingExternalTracks(
   database: Database,
-  item: PlaylistItemRow,
-): Promise<MediaRow | null> {
-  if (!item.externalProvider || !item.externalTrackId) return null;
-  const matches = await database.orm.Media.where({
-    metadataProviderKind: item.externalProvider,
-    metadataExternalTrackId: item.externalTrackId,
-  }).all();
-  return matches.length === 1 ? matches[0]! : null;
+  items: readonly PlaylistItemRow[],
+): Promise<Map<string, MediaRow | null>> {
+  const itemsByKey = new Map<string, PlaylistItemRow[]>();
+  const externalTrackIdsByProvider = new Map<string, Set<string>>();
+  for (const item of items) {
+    if (!item.externalProvider || !item.externalTrackId) continue;
+    const provider = item.externalProvider.trim().toLowerCase();
+    const key = externalTrackKey(provider, item.externalTrackId);
+    const matchingItems = itemsByKey.get(key) ?? [];
+    matchingItems.push(item);
+    itemsByKey.set(key, matchingItems);
+    const externalTrackIds =
+      externalTrackIdsByProvider.get(provider) ?? new Set<string>();
+    externalTrackIds.add(item.externalTrackId);
+    externalTrackIdsByProvider.set(provider, externalTrackIds);
+  }
+  if (!itemsByKey.size) return new Map();
+
+  const matchesByKey = new Map<string, MediaRow[]>();
+  for (const [provider, externalTrackIds] of externalTrackIdsByProvider) {
+    const mediaRows = await database.orm.Media.where({
+      metadataProviderKind: provider,
+    })
+      .where((media) => media.metadataExternalTrackId.in([...externalTrackIds]))
+      .all();
+    for (const media of mediaRows) {
+      if (!media.metadataExternalTrackId) continue;
+      const key = externalTrackKey(provider, media.metadataExternalTrackId);
+      const matches = matchesByKey.get(key) ?? [];
+      matches.push(media);
+      matchesByKey.set(key, matches);
+    }
+  }
+
+  const matches = new Map<string, MediaRow | null>();
+  for (const [key, matchingItems] of itemsByKey) {
+    const matchedMedia = matchesByKey.get(key);
+    const match = matchedMedia?.length === 1 ? matchedMedia[0]! : null;
+    for (const item of matchingItems) matches.set(item.id, match);
+  }
+  return matches;
 }
 
 export async function materializePlaylist(
@@ -407,28 +444,7 @@ export async function materializePlaylist(
     .orderBy((item) => item.position.asc())
     .all();
 
-  const externalMatches = new Map<string, MediaRow | null>();
-  for (const item of itemRows) {
-    if (
-      item.externalProvider &&
-      item.externalTrackId &&
-      item.matchStatus !== "matched"
-    ) {
-      const match = await matchingExternalTrack(database, item);
-      externalMatches.set(item.id, match);
-      if (!match && item.mediaId === null) {
-        const draft = await ensureExternalPlaylistMedia(database, {
-          provider: item.externalProvider,
-          externalTrackId: item.externalTrackId,
-          title: item.snapshotTitle,
-          artist: item.snapshotArtist,
-          album: item.snapshotAlbum,
-          durationMs: item.snapshotDuration,
-        });
-        item.mediaId = draft.id;
-      }
-    }
-  }
+  const externalMatches = await matchingExternalTracks(database, itemRows);
 
   const mediaIds = [
     ...new Set(

@@ -1,5 +1,20 @@
 # Peridot decisions
 
+## 2026-11-29: Playlist reads do not materialize database writes
+
+Playlist list and detail requests resolve external references with
+provider-scoped batch reads and return snapshot-only entries when no media draft
+exists. They never create placeholder media while serving a response. Drafts
+are created by the explicit add, import, and synchronization paths that own
+those writes.
+
+This keeps playlist reads usable during library scans and catalog projection.
+The previous lazy repair performed thousands of reads followed by writes,
+which could fail with `database is locked` when a long-running writer shared the
+SQLite database. Snapshot-only legacy rows remain readable and expose their
+title, artists, album, and external reference; re-adding or re-importing the
+entry creates the media draft through the normal write path.
+
 ## 2026-11-29: Spotify imports can sync with likes or be removed individually
 
 Each imported Spotify playlist has a three-dot action menu with a persistent
