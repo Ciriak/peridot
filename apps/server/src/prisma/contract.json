@@ -116,6 +116,10 @@
       "model": "PlaylistLink",
       "namespace": "__unbound__"
     },
+    "PlaylistPlayEvent": {
+      "model": "PlaylistPlayEvent",
+      "namespace": "__unbound__"
+    },
     "ReleaseIndexer": {
       "model": "ReleaseIndexer",
       "namespace": "__unbound__"
@@ -3232,6 +3236,21 @@
                   "namespace": "__unbound__"
                 }
               },
+              "playEvents": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "playlistId"
+                  ]
+                },
+                "to": {
+                  "model": "PlaylistPlayEvent",
+                  "namespace": "__unbound__"
+                }
+              },
               "user": {
                 "cardinality": "N:1",
                 "nullable": false,
@@ -3747,6 +3766,13 @@
                   "kind": "scalar"
                 }
               },
+              "syncWithLikes": {
+                "nullable": false,
+                "type": {
+                  "codecId": "sqlite/integer@1",
+                  "kind": "scalar"
+                }
+              },
               "updatedAt": {
                 "nullable": false,
                 "type": {
@@ -3821,12 +3847,99 @@
                 "syncMode": {
                   "column": "syncMode"
                 },
+                "syncWithLikes": {
+                  "column": "syncWithLikes"
+                },
                 "updatedAt": {
                   "column": "updatedAt"
                 }
               },
               "namespaceId": "__unbound__",
               "table": "PlaylistLink"
+            }
+          },
+          "PlaylistPlayEvent": {
+            "fields": {
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "sqlite/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "playedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "sqlite/datetime@1",
+                  "kind": "scalar"
+                }
+              },
+              "playlistId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "sqlite/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "sqlite/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "playlist": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "playlistId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Playlist",
+                  "namespace": "__unbound__"
+                }
+              },
+              "user": {
+                "cardinality": "N:1",
+                "nullable": false,
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "User",
+                  "namespace": "__unbound__"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "id": {
+                  "column": "id"
+                },
+                "playedAt": {
+                  "column": "playedAt"
+                },
+                "playlistId": {
+                  "column": "playlistId"
+                },
+                "userId": {
+                  "column": "userId"
+                }
+              },
+              "namespaceId": "__unbound__",
+              "table": "PlaylistPlayEvent"
             }
           },
           "ReleaseIndexer": {
@@ -7588,6 +7701,15 @@
                   },
                   "nullable": false
                 },
+                "syncWithLikes": {
+                  "codecId": "sqlite/integer@1",
+                  "dataType": "sqlite/integer",
+                  "default": {
+                    "kind": "literal",
+                    "value": "0"
+                  },
+                  "nullable": false
+                },
                 "updatedAt": {
                   "codecId": "sqlite/datetime@1",
                   "dataType": "sqlite/datetime",
@@ -7666,6 +7788,109 @@
                   ]
                 }
               ]
+            },
+            "PlaylistPlayEvent": {
+              "columns": {
+                "id": {
+                  "codecId": "sqlite/text@1",
+                  "dataType": "sqlite/text",
+                  "nullable": false
+                },
+                "playedAt": {
+                  "codecId": "sqlite/datetime@1",
+                  "dataType": "sqlite/datetime",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nullable": false
+                },
+                "playlistId": {
+                  "codecId": "sqlite/text@1",
+                  "dataType": "sqlite/text",
+                  "nullable": false
+                },
+                "userId": {
+                  "codecId": "sqlite/text@1",
+                  "dataType": "sqlite/text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "index": {
+                    "name": "PlaylistPlayEvent_userId_idx_a489d58a"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "userId"
+                    ],
+                    "namespaceId": "__unbound__",
+                    "tableName": "PlaylistPlayEvent"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "__unbound__",
+                    "tableName": "User"
+                  }
+                },
+                {
+                  "index": {
+                    "name": "PlaylistPlayEvent_playlistId_idx_470a517f"
+                  },
+                  "onDelete": "cascade",
+                  "source": {
+                    "columns": [
+                      "playlistId"
+                    ],
+                    "namespaceId": "__unbound__",
+                    "tableName": "PlaylistPlayEvent"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "__unbound__",
+                    "tableName": "Playlist"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "playlistId"
+                  ],
+                  "name": "PlaylistPlayEvent_playlistId_idx_470a517f",
+                  "prefix": "PlaylistPlayEvent_playlistId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId"
+                  ],
+                  "name": "PlaylistPlayEvent_userId_idx_a489d58a",
+                  "prefix": "PlaylistPlayEvent_userId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId",
+                    "playedAt"
+                  ],
+                  "name": "PlaylistPlayEvent_userId_playedAt_idx_b8af8d99",
+                  "prefix": "PlaylistPlayEvent_userId_playedAt_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
             },
             "ReleaseIndexer": {
               "columns": {
@@ -8230,10 +8455,10 @@
         "id": "__unbound__"
       }
     },
-    "storageHash": "a9baeceeeaa3a1e81dd916241cc6e611b8ff32b7d2e2458752d7a463cd6c974a"
+    "storageHash": "6b6846ba0ce1b0ef6e0d5465e22d6a7f679b7ff7a83e07462ed9171ff661629b"
   },
   "execution": {
-    "executionHash": "f5ba018940425231a1ebe82ea868c89b274c2b48ee35eb5ae80c79124cce62ce",
+    "executionHash": "15e3fa1aa47ff3f26d986c9c96ad2dec485aa292f5bbe17781210256439ef6d7",
     "mutations": {
       "defaults": [
         {
@@ -8734,6 +8959,17 @@
           "ref": {
             "entry": "PlaylistLink",
             "field": "updatedAt",
+            "namespace": "__unbound__"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "cuid2",
+            "kind": "generator"
+          },
+          "ref": {
+            "entry": "PlaylistPlayEvent",
+            "field": "id",
             "namespace": "__unbound__"
           }
         },

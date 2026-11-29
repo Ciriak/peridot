@@ -193,7 +193,7 @@ test("moves an indexer destination source onto its download client", async () =>
       databaseUrl: url,
       info: () => undefined,
     });
-    assert.equal(result.pendingCount, 1);
+    assert.equal(result.pendingCount, 3);
 
     const migrated = new DatabaseSync(databasePath, { readOnly: true });
     try {

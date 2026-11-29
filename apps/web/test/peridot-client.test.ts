@@ -42,6 +42,7 @@ import {
   listTracks,
   listUsers,
   PeridotApiError,
+  recordPlaylistPlay,
   recordTrackPlay,
   refreshMetadata,
   checkForUpdates,
@@ -482,6 +483,15 @@ test("play history writes and quick-pick reads use authenticated endpoints", asy
   globalThis.fetch = async (input, init) => {
     requests.push({ input: String(input), init });
     if (String(input).endsWith("/plays")) {
+      if (String(input).includes("/playlists/")) {
+        return Response.json(
+          {
+            playlistId: "playlist/focus",
+            playedAt: "2026-11-11T12:00:00.000Z",
+          },
+          { status: 201 },
+        );
+      }
       return Response.json(
         { mediaId: "track/one", playedAt: "2026-11-11T12:00:00.000Z" },
         { status: 201 },
@@ -497,19 +507,30 @@ test("play history writes and quick-pick reads use authenticated endpoints", asy
     "session-token",
     "track/one",
   );
+  const playlistRecorded = await recordPlaylistPlay(
+    "http://127.0.0.1:17430",
+    "session-token",
+    "playlist/focus",
+  );
   const quickPicks = await fetchQuickPicks(
     "http://127.0.0.1:17430",
     "session-token",
   );
 
   assert.equal(recorded.mediaId, "track/one");
+  assert.equal(playlistRecorded.playlistId, "playlist/focus");
   assert.equal(quickPicks.items[0]?.kind, "media");
   assert.equal(
     requests[0]?.input,
     "http://127.0.0.1:17430/api/media/track%2Fone/plays",
   );
   assert.equal(requests[0]?.init?.method, "POST");
-  assert.equal(requests[1]?.input, "http://127.0.0.1:17430/api/quick-picks");
+  assert.equal(
+    requests[1]?.input,
+    "http://127.0.0.1:17430/api/playlists/playlist%2Ffocus/plays",
+  );
+  assert.equal(requests[1]?.init?.method, "POST");
+  assert.equal(requests[2]?.input, "http://127.0.0.1:17430/api/quick-picks");
   for (const request of requests) {
     assert.equal(
       new Headers(request.init?.headers).get("Authorization"),

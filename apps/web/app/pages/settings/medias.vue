@@ -27,7 +27,7 @@ import type {
 import { Badge } from "@peridot/ui/components/ui/badge";
 import { Button } from "@peridot/ui/components/ui/button";
 import { Input } from "@peridot/ui/components/ui/input";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
+import { Skeleton } from "@peridot/ui/components/ui/skeleton";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { refDebounced } from "@vueuse/core";
 import {
@@ -992,13 +992,45 @@ watch(
               </div>
             </div>
           </div>
-          <div v-if="loading" role="rowgroup">
+          <div v-if="loading" role="rowgroup" :aria-label="t('common.loading')">
             <div
-              class="flex items-center gap-2 p-6 text-sm text-muted-foreground"
+              v-for="row in 6"
+              :key="row"
+              role="row"
+              aria-hidden="true"
+              class="flex min-w-full items-center border-b last:border-b-0"
             >
-              <PeridotSpinner :label="t('common.loading')" class="size-5" />{{
-                t("common.loading")
-              }}
+              <div role="cell" class="w-64 shrink-0 space-y-2 p-3">
+                <Skeleton class="h-4 w-3/4" />
+                <Skeleton class="h-3 w-1/2" />
+              </div>
+              <div role="cell" class="w-48 shrink-0 p-3">
+                <Skeleton class="h-4 w-2/3" />
+              </div>
+              <div role="cell" class="w-48 shrink-0 p-3">
+                <Skeleton class="h-4 w-1/2" />
+              </div>
+              <div role="cell" class="w-28 shrink-0 p-3">
+                <Skeleton class="h-5 w-16 rounded-full" />
+              </div>
+              <div role="cell" class="w-28 shrink-0 p-3">
+                <Skeleton class="h-4 w-8" />
+              </div>
+              <div role="cell" class="w-56 shrink-0 p-3">
+                <Skeleton class="h-5 w-32 rounded-full" />
+              </div>
+              <div role="cell" class="w-28 shrink-0 p-3">
+                <Skeleton class="h-5 w-16 rounded-full" />
+              </div>
+              <div role="cell" class="w-36 shrink-0 p-3">
+                <Skeleton class="h-4 w-24" />
+              </div>
+              <div role="cell" class="w-32 shrink-0 p-3">
+                <Skeleton class="h-4 w-20" />
+              </div>
+              <div role="cell" class="flex w-24 shrink-0 justify-end p-3">
+                <Skeleton class="size-8 rounded-md" />
+              </div>
             </div>
           </div>
           <div v-else-if="items.length" role="rowgroup" class="divide-y">

@@ -78,6 +78,7 @@ const optimizedDependencies = [
   "@peridot/ui/components/ui/kbd",
   "@peridot/ui/components/ui/progress-circle",
   "@peridot/ui/components/ui/scrolling-text",
+  "@peridot/ui/components/ui/skeleton",
   "@peridot/ui/components/ui/slider",
   "@peridot/ui/components/ui/sonner",
   "@peridot/ui/components/ui/spinner",

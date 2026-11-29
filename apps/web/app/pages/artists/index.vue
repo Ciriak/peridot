@@ -2,10 +2,11 @@
 import { useHead, useI18n } from "#imports";
 import { Badge } from "@peridot/ui/components/ui/badge";
 import { Button } from "@peridot/ui/components/ui/button";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
+import { Skeleton } from "@peridot/ui/components/ui/skeleton";
 import { onMounted } from "vue";
 import ArtistCard from "../../components/ArtistCard.vue";
 import ArtistCardPlaceholder from "../../components/ArtistCardPlaceholder.vue";
+import CardGridSkeleton from "../../components/CardGridSkeleton.vue";
 import CatalogUpdateBadge from "../../components/CatalogUpdateBadge.vue";
 import ListSearchBar from "../../components/ListSearchBar.vue";
 import VirtualCardGrid from "../../components/VirtualCardGrid.vue";
@@ -62,19 +63,15 @@ onMounted(() => {
       <h2 id="artists-heading" class="text-lg font-semibold">
         {{ t("page.artists.all") }}
       </h2>
-      <Badge variant="secondary">
-        {{ loading ? t("common.loading") : totalCount }}
-      </Badge>
+      <Skeleton v-if="loading" class="h-5 w-10 rounded-full" />
+      <Badge v-else variant="secondary">{{ totalCount }}</Badge>
       <CatalogUpdateBadge />
     </div>
-    <div
+    <CardGridSkeleton
       v-if="loading && !artists.length"
-      role="status"
-      class="flex items-center gap-3 rounded-lg border p-6 text-sm text-muted-foreground"
-    >
-      <PeridotSpinner :label="t('page.artists.loading')" />
-      {{ t("page.artists.loading") }}…
-    </div>
+      :label="t('page.artists.loading')"
+      variant="artists"
+    />
     <div
       v-else-if="error"
       role="alert"
@@ -107,17 +104,17 @@ onMounted(() => {
         <ArtistCardPlaceholder />
       </template>
     </VirtualCardGrid>
+    <CardGridSkeleton
+      v-else-if="!loaded"
+      :label="t('page.artists.loading')"
+      variant="artists"
+    />
     <p
       v-else
       role="status"
       class="rounded-lg border p-6 text-sm text-muted-foreground"
     >
-      <template v-if="loaded">
-        {{
-          searchQuery ? t("page.artists.noMatches") : t("page.artists.empty")
-        }}
-      </template>
-      <template v-else>{{ t("page.artists.loading") }}…</template>
+      {{ searchQuery ? t("page.artists.noMatches") : t("page.artists.empty") }}
     </p>
   </section>
 </template>

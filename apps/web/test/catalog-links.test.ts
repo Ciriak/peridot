@@ -26,19 +26,22 @@ test("shared catalog links combine navigation with their matching menus", async 
 
   assert.match(
     artistLink,
-    /<ArtistContextMenu :artist="artist">[\s\S]*<NuxtLink\s+:to="artistLinkRoute"[\s\S]*hover:underline/,
+    /<ArtistContextMenu :artist="artist" :placeholder="placeholder">[\s\S]*<NuxtLink\s+:to="artistLinkRoute"[\s\S]*hover:underline/,
   );
+  assert.match(artistLink, /placeholderArtistRoute\(artistName\.value\)/);
   assert.match(
     artistLink,
-    /typeof props\.artist === "string" \? \{ name: props\.artist \} : props\.artist/,
+    /typeof props\.artist === "string"\s*\?\s*\{ name: props\.artist \}\s*:\s*props\.artist/,
   );
   assert.match(
     albumLink,
-    /<AlbumContextMenu :album="album">[\s\S]*<NuxtLink\s+:to="albumRoute\(album\)"[\s\S]*hover:underline/,
+    /<AlbumContextMenu :album="album" :placeholder="placeholder">[\s\S]*<NuxtLink\s+:to="albumLinkRoute"[\s\S]*hover:underline/,
   );
+  assert.match(albumLink, /placeholderAlbumRoute\(props\.album\)/);
+  assert.match(albumLink, /albumRoute\(props\.album\)/);
   assert.match(
     artistLinks,
-    /v-for="\(artist, index\) in artists"[\s\S]*<ArtistLink :artist="artist" \/>/,
+    /v-for="\(artist, index\) in artists"[\s\S]*<ArtistLink :artist="artist" :placeholder="placeholder" \/>/,
   );
   assert.match(artistMenu, /artist: string \| ArtistSummaryResponse/);
   assert.match(artistMenu, /@update:open="onContextMenuOpen"/);
@@ -105,17 +108,23 @@ test("catalog surfaces render shared artist and album references", async () => {
     trackTable,
     /<AlbumLink :album="albumSummaryFromTrack\(item\.track\)" \/>/,
   );
-  assert.match(albumDetail, /<AlbumLink :album="album">/);
-  assert.match(artistDetail, /<ArtistLink :artist="artist">/);
+  assert.match(
+    albumDetail,
+    /<AlbumLink\s+:album="album"\s+:placeholder="spotifyPlaceholder"\s*>/,
+  );
   assert.match(
     artistDetail,
-    /<ArtistLink :artist="artist\.localName">\s*<ScrollingText/,
+    /<ArtistLink\s+:artist="artist"\s+:placeholder="spotifyPlaceholder"\s*>/,
+  );
+  assert.match(
+    artistDetail,
+    /<ArtistLink\s+:artist="artist\.localName"\s+:placeholder="spotifyPlaceholder"\s*>\s*<ScrollingText/,
   );
   assert.match(artistCard, /<ArtistLink :artist="artist">/);
   assert.match(artistCard, /<ArtistLink :artist="artist\.localName">/);
   assert.match(
     playlistTracks,
-    /<ArtistLink\s+v-else-if="entry\.artist\.trim\(\)"\s+:artist="entry\.artist"\s*\/>/,
+    /<ArtistLink\s+v-else-if="entry\.artist\.trim\(\)"\s+:artist="entry\.artist"\s+:placeholder="!entry\.media"\s*\/>/,
   );
   assert.match(playlistTracks, /<AlbumLink\s+v-if="entry\.album"/);
   assert.match(

@@ -18,8 +18,9 @@ import { Badge } from "@peridot/ui/components/ui/badge";
 import { Button } from "@peridot/ui/components/ui/button";
 import { ProgressCircle } from "@peridot/ui/components/ui/progress-circle";
 import { ScrollingText } from "@peridot/ui/components/ui/scrolling-text";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
+import { Skeleton } from "@peridot/ui/components/ui/skeleton";
 import AutoLoadMore from "../../components/AutoLoadMore.vue";
+import ListSkeleton from "../../components/ListSkeleton.vue";
 import { useOfflineDownloadTasks } from "../../composables/use-offline-download-tasks";
 import { useServer } from "../../composables/use-server";
 import { useServerConnection } from "../../composables/use-server-connection";
@@ -556,17 +557,20 @@ onMounted(() => {
       <h3 id="active-tasks-heading" class="text-lg font-semibold">
         {{ t("settings.tasks.inProgress") }}
       </h3>
-      <Badge variant="outline">{{ activeRows.length }}</Badge>
+      <Skeleton
+        v-if="activityLoading && !activeRows.length"
+        class="h-5 w-6 rounded-full"
+      />
+      <Badge v-else variant="outline">{{ activeRows.length }}</Badge>
     </div>
 
-    <div
+    <ListSkeleton
       v-if="activityLoading"
-      role="status"
-      class="flex items-center gap-2 rounded-lg border bg-card p-4 text-sm text-card-foreground"
-    >
-      <PeridotSpinner :label="t('settings.tasks.loading')" class="size-5" />
-      {{ t("settings.tasks.loading") }}
-    </div>
+      :label="t('settings.tasks.loading')"
+      :rows="2"
+      avatar="circle"
+      variant="cards"
+    />
     <div v-else-if="activeRows.length" class="space-y-3">
       <article
         v-for="row in activeRows"
@@ -672,17 +676,13 @@ onMounted(() => {
       {{ t("settings.tasks.history") }}
     </h3>
 
-    <div
+    <ListSkeleton
       v-if="historyPending"
-      role="status"
-      class="flex items-center gap-2 rounded-lg border bg-card p-4 text-sm text-card-foreground"
-    >
-      <PeridotSpinner
-        :label="t('settings.tasks.loadingHistory')"
-        class="size-5"
-      />
-      {{ t("settings.tasks.loadingHistory") }}
-    </div>
+      :label="t('settings.tasks.loadingHistory')"
+      :rows="2"
+      avatar="circle"
+      variant="cards"
+    />
     <div v-else-if="historyRows.length" class="space-y-3">
       <article
         v-for="row in historyRows"

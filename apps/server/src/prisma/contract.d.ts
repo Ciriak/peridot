@@ -19,9 +19,9 @@ import type {
 } from '@prisma/orm-sqlite/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'a9baeceeeaa3a1e81dd916241cc6e611b8ff32b7d2e2458752d7a463cd6c974a'>;
+  StorageHashBase<'6b6846ba0ce1b0ef6e0d5465e22d6a7f679b7ff7a83e07462ed9171ff661629b'>;
 export type ExecutionHash =
-  ExecutionHashBase<'f5ba018940425231a1ebe82ea868c89b274c2b48ee35eb5ae80c79124cce62ce'>;
+  ExecutionHashBase<'15e3fa1aa47ff3f26d986c9c96ad2dec485aa292f5bbe17781210256439ef6d7'>;
 export type ProfileHash =
   ProfileHashBase<'260b8608d1aacaf1f690779a6cff39a12947c599597c5ba464ca75b9e775df53'>;
 
@@ -556,8 +556,9 @@ export namespace Models {
     items: PlaylistItem[];
     likes: PlaylistLike[];
     link: PlaylistLink | null;
+    playEvents: PlaylistPlayEvent[];
     user: User;
-    readonly [RelationKeys]?: 'items' | 'likes' | 'link' | 'user';
+    readonly [RelationKeys]?: 'items' | 'likes' | 'link' | 'playEvents' | 'user';
   };
   export type PlaylistAccount = {
     configuration: FieldOutputTypes['__unbound__']['PlaylistAccount']['configuration'];
@@ -612,10 +613,20 @@ export namespace Models {
     remoteVersion: FieldOutputTypes['__unbound__']['PlaylistLink']['remoteVersion'];
     syncCursor: FieldOutputTypes['__unbound__']['PlaylistLink']['syncCursor'];
     syncMode: FieldOutputTypes['__unbound__']['PlaylistLink']['syncMode'];
+    syncWithLikes: FieldOutputTypes['__unbound__']['PlaylistLink']['syncWithLikes'];
     updatedAt: FieldOutputTypes['__unbound__']['PlaylistLink']['updatedAt'];
     account: PlaylistAccount;
     playlist: Playlist;
     readonly [RelationKeys]?: 'account' | 'playlist';
+  };
+  export type PlaylistPlayEvent = {
+    id: FieldOutputTypes['__unbound__']['PlaylistPlayEvent']['id'];
+    playedAt: FieldOutputTypes['__unbound__']['PlaylistPlayEvent']['playedAt'];
+    playlistId: FieldOutputTypes['__unbound__']['PlaylistPlayEvent']['playlistId'];
+    userId: FieldOutputTypes['__unbound__']['PlaylistPlayEvent']['userId'];
+    playlist: Playlist;
+    user: User;
+    readonly [RelationKeys]?: 'playlist' | 'user';
   };
   export type ReleaseIndexer = {
     configuration: FieldOutputTypes['__unbound__']['ReleaseIndexer']['configuration'];
@@ -724,6 +735,7 @@ export declare const models: {
   PlaylistItem: Models.PlaylistItem;
   PlaylistLike: Models.PlaylistLike;
   PlaylistLink: Models.PlaylistLink;
+  PlaylistPlayEvent: Models.PlaylistPlayEvent;
   ReleaseIndexer: Models.ReleaseIndexer;
   ServerSetting: Models.ServerSetting;
   Session: Models.Session;
@@ -3504,6 +3516,16 @@ type ContractBase = Omit<
                   };
                   readonly many: false;
                 };
+                readonly syncWithLikes: {
+                  readonly dataType: 'sqlite/integer';
+                  readonly codecId: 'sqlite/integer@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'sqlite/integer@1', '0'>;
+                  };
+                  readonly many: false;
+                };
                 readonly updatedAt: {
                   readonly dataType: 'sqlite/datetime';
                   readonly codecId: 'sqlite/datetime@1';
@@ -3546,6 +3568,83 @@ type ContractBase = Omit<
                   readonly target: {
                     readonly namespaceId: '__unbound__' & NamespaceId;
                     readonly tableName: 'PlaylistAccount';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
+            readonly PlaylistPlayEvent: {
+              columns: {
+                readonly id: {
+                  readonly dataType: 'sqlite/text';
+                  readonly codecId: 'sqlite/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly playedAt: {
+                  readonly dataType: 'sqlite/datetime';
+                  readonly codecId: 'sqlite/datetime@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly many: false;
+                };
+                readonly playlistId: {
+                  readonly dataType: 'sqlite/text';
+                  readonly codecId: 'sqlite/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly userId: {
+                  readonly dataType: 'sqlite/text';
+                  readonly codecId: 'sqlite/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'PlaylistPlayEvent_playlistId_idx_470a517f';
+                  readonly prefix: 'PlaylistPlayEvent_playlistId_idx';
+                  readonly columns: readonly ['playlistId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'PlaylistPlayEvent_userId_idx_a489d58a';
+                  readonly prefix: 'PlaylistPlayEvent_userId_idx';
+                  readonly columns: readonly ['userId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'PlaylistPlayEvent_userId_playedAt_idx_b8af8d99';
+                  readonly prefix: 'PlaylistPlayEvent_userId_playedAt_idx';
+                  readonly columns: readonly ['userId', 'playedAt'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: '__unbound__' & NamespaceId;
+                    readonly tableName: 'PlaylistPlayEvent';
+                    readonly columns: readonly ['userId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: '__unbound__' & NamespaceId;
+                    readonly tableName: 'User';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: '__unbound__' & NamespaceId;
+                    readonly tableName: 'PlaylistPlayEvent';
+                    readonly columns: readonly ['playlistId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: '__unbound__' & NamespaceId;
+                    readonly tableName: 'Playlist';
                     readonly columns: readonly ['id'];
                   };
                 },
@@ -4187,6 +4286,10 @@ type ContractBase = Omit<
     readonly PlaylistLink: {
       readonly namespace: '__unbound__' & NamespaceId;
       readonly model: 'PlaylistLink';
+    };
+    readonly PlaylistPlayEvent: {
+      readonly namespace: '__unbound__' & NamespaceId;
+      readonly model: 'PlaylistPlayEvent';
     };
     readonly ReleaseIndexer: {
       readonly namespace: '__unbound__' & NamespaceId;
@@ -5991,6 +6094,17 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['playlistId'];
                 };
               };
+              readonly playEvents: {
+                readonly to: {
+                  readonly namespace: '__unbound__' & NamespaceId;
+                  readonly model: 'PlaylistPlayEvent';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['playlistId'];
+                };
+              };
               readonly user: {
                 readonly to: {
                   readonly namespace: '__unbound__' & NamespaceId;
@@ -6301,6 +6415,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'sqlite/text@1' };
               };
+              readonly syncWithLikes: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'sqlite/integer@1' };
+              };
               readonly updatedAt: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'sqlite/datetime@1' };
@@ -6346,7 +6464,64 @@ type ContractBase = Omit<
                 readonly remoteVersion: { readonly column: 'remoteVersion' };
                 readonly syncCursor: { readonly column: 'syncCursor' };
                 readonly syncMode: { readonly column: 'syncMode' };
+                readonly syncWithLikes: { readonly column: 'syncWithLikes' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
+          readonly PlaylistPlayEvent: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'sqlite/text@1' };
+              };
+              readonly playedAt: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'sqlite/datetime@1' };
+              };
+              readonly playlistId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'sqlite/text@1' };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'sqlite/text@1' };
+              };
+            };
+            readonly relations: {
+              readonly playlist: {
+                readonly to: {
+                  readonly namespace: '__unbound__' & NamespaceId;
+                  readonly model: 'Playlist';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['playlistId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly user: {
+                readonly to: {
+                  readonly namespace: '__unbound__' & NamespaceId;
+                  readonly model: 'User';
+                };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'PlaylistPlayEvent';
+              readonly namespaceId: '__unbound__';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly playedAt: { readonly column: 'playedAt' };
+                readonly playlistId: { readonly column: 'playlistId' };
+                readonly userId: { readonly column: 'userId' };
               };
             };
           };
@@ -7087,6 +7262,14 @@ type ContractBase = Omit<
           readonly ref: {
             readonly entry: 'PlaylistLink';
             readonly field: 'updatedAt';
+            readonly namespace: '__unbound__';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'cuid2'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'PlaylistPlayEvent';
+            readonly field: 'id';
             readonly namespace: '__unbound__';
           };
         },

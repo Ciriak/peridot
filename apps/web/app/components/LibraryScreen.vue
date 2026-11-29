@@ -2,9 +2,10 @@
 import { useI18n } from "#imports";
 import { Badge } from "@peridot/ui/components/ui/badge";
 import { Button } from "@peridot/ui/components/ui/button";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
+import { Skeleton } from "@peridot/ui/components/ui/skeleton";
 import { computed, onMounted, ref } from "vue";
 import ListSearchBar from "./ListSearchBar.vue";
+import ListSkeleton from "./ListSkeleton.vue";
 import TrackTable from "./TrackTable.vue";
 import { useCatalogTrackQuery } from "../composables/use-catalog-query";
 import { useListSearch } from "../composables/use-list-search";
@@ -75,22 +76,17 @@ onMounted(() => {
       <h2 id="tracks-heading" class="text-lg font-semibold">
         {{ t("components.tracks.label") }}
       </h2>
-      <Badge variant="secondary">
-        {{
-          loading
-            ? t("common.loading")
-            : t("count.track", { count: totalCount }, totalCount)
-        }}
+      <Skeleton v-if="loading" class="h-5 w-10 rounded-full" />
+      <Badge v-else variant="secondary">
+        {{ t("count.track", { count: totalCount }, totalCount) }}
       </Badge>
     </div>
-    <div
+    <ListSkeleton
       v-if="loading && !tracks.length"
-      role="status"
-      class="flex items-center gap-3 rounded-lg border p-6 text-sm text-muted-foreground"
-    >
-      <PeridotSpinner :label="t('components.library.loading')" />
-      {{ t("components.library.loading") }}
-    </div>
+      :label="t('components.library.loading')"
+      :rows="6"
+      :actions="false"
+    />
     <div
       v-else-if="error"
       role="alert"
@@ -112,6 +108,12 @@ onMounted(() => {
       @sort-change="setSort"
       @load-more="loadMore"
     />
+    <ListSkeleton
+      v-else-if="!loaded"
+      :label="t('components.library.loading')"
+      :rows="6"
+      :actions="false"
+    />
     <p
       v-else
       role="status"
@@ -124,10 +126,7 @@ onMounted(() => {
             : t("components.library.noFavorites")
         }}
       </template>
-      <template v-else-if="loaded">
-        {{ t("components.library.empty") }}
-      </template>
-      <template v-else>{{ t("components.library.loading") }}</template>
+      {{ t("components.library.empty") }}
     </p>
   </section>
 </template>

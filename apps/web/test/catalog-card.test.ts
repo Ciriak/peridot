@@ -183,7 +183,7 @@ test("the shared card adapts menus, playback, and likes by item type", async () 
     /<Badge\b/,
     "Track and album cards rely on their shared disabled control instead of a status tag",
   );
-  assert.match(card, /:class="!playable && 'opacity-60'"/);
+  assert.match(card, /:class="!playable && 'opacity-50'"/);
   assert.match(
     card,
     /!controlEnabled\s+\? icons\.cloudOff\s+:\s+playbackActive\s+\? icons\.pause\s+:\s+icons\.play/,

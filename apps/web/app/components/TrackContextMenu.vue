@@ -45,6 +45,7 @@ import { icons } from "../lib/icons";
 import { artistRoute, trackAlbumRoute, trackArtistNames } from "../lib/library";
 import { isTrackPlayable } from "../lib/offline-playback";
 import { queryKeys } from "../lib/query-keys";
+import { buildSearchHistoryLocation } from "../lib/search-history";
 import {
   applyTrackMetadata,
   isAuthenticationRedirectError,
@@ -62,7 +63,12 @@ import {
 import AddTrackToPlaylistSubmenu from "./AddTrackToPlaylistSubmenu.vue";
 import DownloadProgressTooltip from "./DownloadProgressTooltip.vue";
 
-const props = defineProps<{ track: MediaResponse }>();
+const props = defineProps<{
+  track: MediaResponse | null;
+  fallbackTitle?: string;
+  fallbackArtist?: string;
+  fallbackArtists?: readonly string[];
+}>();
 const emit = defineEmits<{ play: [] }>();
 const { t } = useI18n();
 const { translate, errorMessage } = useLocalizedMessage();
@@ -74,6 +80,25 @@ const { scope } = useQueryScope();
 const queryClient = useQueryClient();
 const { status: serverStatus } = useServerConnection();
 const serverLost = computed(() => serverStatus.value === "lost");
+const title = computed(
+  () => props.track?.title ?? props.fallbackTitle?.trim() ?? "",
+);
+const artists = computed(() =>
+  props.track
+    ? trackArtistNames(props.track)
+    : (props.fallbackArtists ?? [])
+        .map((artist) => artist.trim())
+        .filter(Boolean),
+);
+const mediaId = computed(() => props.track?.id ?? "");
+const music = computed(() => props.track?.mediaType === "music");
+const mediaType = computed(() => props.track?.mediaType ?? null);
+const metadata = computed(() => props.track?.metadata ?? null);
+const genres = computed(() => props.track?.genres ?? []);
+const available = computed(() => Boolean(props.track?.available));
+const searchLocation = computed(() =>
+  buildSearchHistoryLocation({ tab: "external" }, title.value),
+);
 const {
   savedTracks,
   canSave: canSaveOffline,
@@ -84,13 +109,15 @@ const {
   save: saveOffline,
   remove: removeOffline,
 } = useOfflineTracks();
-const playable = computed(() =>
-  isTrackPlayable(props.track, {
+const playable = computed(() => {
+  const track = props.track;
+  if (!track) return false;
+  return isTrackPlayable(track, {
     serverLost: serverLost.value,
     savedTrackIds: new Set(savedTracks.value.map((saved) => saved.track.id)),
     unavailableTrackIds: unavailableTrackIdSet.value,
-  }),
-);
+  });
+});
 const { token } = useSession();
 const {
   likedTrackIds,
@@ -107,69 +134,73 @@ const metadataLoading = ref(false);
 const metadataError = ref("");
 const applyingMetadataId = ref("");
 const revertingMetadata = ref(false);
-const artists = computed(() => trackArtistNames(props.track));
-const music = computed(() => props.track.mediaType === "music");
 const albumRouteValue = computed(() =>
-  props.track.album?.trim() && artists.value.length
+  props.track?.album?.trim() && artists.value.length
     ? trackAlbumRoute(props.track)
     : null,
 );
 async function download() {
-  if (downloading.value) return;
+  const track = props.track;
+  if (!track || downloading.value) return;
   downloading.value = true;
   try {
-    await downloadTrack(props.track.id);
+    await downloadTrack(track.id);
   } finally {
     downloading.value = false;
   }
 }
 
 async function toggleOffline() {
-  if (isOfflinePending(props.track.id)) return;
-  if (isSavedOffline(props.track.id)) {
-    const removed = await removeOffline(props.track.id);
+  const track = props.track;
+  if (!track || isOfflinePending(track.id)) return;
+  if (isSavedOffline(track.id)) {
+    const removed = await removeOffline(track.id);
     if (!removed) {
       notifyOfflineTrackRemoveFailed(
-        props.track.title,
+        track.title,
         offlineError.value ?? t("error.apiUnavailable"),
       );
     }
     return;
   }
-  if (!(await saveOffline(props.track))) {
+  if (!(await saveOffline(track))) {
     notifyOfflineTrackFailed(
-      props.track.title,
+      track.title,
       offlineError.value ?? t("error.apiUnavailable"),
     );
   }
 }
 
 function offlineActionLabel(): string {
-  if (isOfflinePending(props.track.id) && !isSavedOffline(props.track.id)) {
+  if (isOfflinePending(mediaId.value) && !isSavedOffline(mediaId.value)) {
     return t("context.makingAvailableOffline");
   }
-  return isSavedOffline(props.track.id)
+  return isSavedOffline(mediaId.value)
     ? t("context.removeOfflineCopy")
     : t("context.makeAvailableOffline");
 }
 
 async function addNext() {
-  if (addingToQueue.value) return;
+  const track = props.track;
+  if (!track || addingToQueue.value) return;
   addingToQueue.value = true;
   try {
-    if (await addToQueue(props.track.id)) notifyAddedToQueue(props.track.title);
+    if (await addToQueue(track.id)) notifyAddedToQueue(track.title);
   } finally {
     addingToQueue.value = false;
   }
 }
 
 async function openMetadataDialog() {
+  if (!props.track) return;
   metadataOpen.value = true;
   metadataQuery.value = "";
   await searchMetadata();
 }
 
 async function searchMetadata() {
+  const track = props.track;
+  if (!track) return;
   metadataLoading.value = true;
   metadataError.value = "";
   try {
@@ -178,16 +209,12 @@ async function searchMetadata() {
     }
     const queryValue = metadataQuery.value || undefined;
     const result = await queryClient.fetchQuery({
-      queryKey: queryKeys.metadataCandidates(
-        scope.value,
-        props.track.id,
-        queryValue,
-      ),
+      queryKey: queryKeys.metadataCandidates(scope.value, track.id, queryValue),
       queryFn: () =>
         listMetadataCandidates(
           scope.value!.serverAddress,
           token.value!,
-          props.track.id,
+          track.id,
           queryValue,
         ),
       staleTime: 0,
@@ -207,6 +234,8 @@ async function searchMetadata() {
 }
 
 async function chooseMetadata(candidate: MetadataCandidateResponse) {
+  const track = props.track;
+  if (!track) return;
   applyingMetadataId.value = candidate.externalTrackId;
   metadataError.value = "";
   const body: ApplyMediaMetadataRequest = {
@@ -228,11 +257,11 @@ async function chooseMetadata(candidate: MetadataCandidateResponse) {
     await applyTrackMetadata(
       address.value ?? "",
       token.value ?? "",
-      props.track.id,
+      track.id,
       body,
     );
     metadataOpen.value = false;
-    notifyMetadataMatched(props.track.title);
+    notifyMetadataMatched(track.title);
     invalidateCatalog();
   } catch (reason) {
     if (isAuthenticationRedirectError(reason)) return;
@@ -246,19 +275,17 @@ async function chooseMetadata(candidate: MetadataCandidateResponse) {
 }
 
 async function revertMetadata() {
+  const track = props.track;
+  if (!track) return;
   revertingMetadata.value = true;
   try {
-    await revertTrackMetadata(
-      address.value ?? "",
-      token.value ?? "",
-      props.track.id,
-    );
-    notifyMetadataReverted(props.track.title);
+    await revertTrackMetadata(address.value ?? "", token.value ?? "", track.id);
+    notifyMetadataReverted(track.title);
     invalidateCatalog();
   } catch (reason) {
     if (isAuthenticationRedirectError(reason)) return;
     notifyMetadataUpdateFailed(
-      props.track.title,
+      track.title,
       errorMessage(reason, "components.metadata.restoreError"),
     );
   } finally {
@@ -277,8 +304,11 @@ async function revertMetadata() {
         <ScrollingText
           class="w-full"
           :title="playable ? undefined : t('trackTable.unavailableTitle')"
-          >{{ track.title }}</ScrollingText
+          >{{ title }}</ScrollingText
         >
+      </ContextMenuLabel>
+      <ContextMenuLabel v-if="!playable" class="text-xs">
+        {{ t("context.noPlayableFile") }}
       </ContextMenuLabel>
       <ContextMenuSeparator />
       <ContextMenuItem :disabled="!playable" @select="emit('play')">
@@ -292,168 +322,190 @@ async function revertMetadata() {
         <Icon :icon="icons.addToQueue" aria-hidden="true" />
         {{ addingToQueue ? t("common.adding") : t("context.addToQueue") }}
       </ContextMenuItem>
-      <AddTrackToPlaylistSubmenu :disabled="serverLost" :track="track" />
+      <AddTrackToPlaylistSubmenu
+        v-if="track"
+        :disabled="serverLost"
+        :track="track"
+      />
+      <ContextMenuItem v-else disabled>
+        <Icon :icon="icons.plus" aria-hidden="true" />
+        {{ t("context.addToPlaylist") }}
+      </ContextMenuItem>
       <ContextMenuItem
-        v-if="music"
+        v-if="track && music"
         :disabled="
-          !likesLoaded || isLikePending({ kind: 'media', mediaId: track.id })
+          !likesLoaded || isLikePending({ kind: 'media', mediaId: mediaId })
         "
-        @select="toggleLike({ kind: 'media', mediaId: track.id })"
+        @select="toggleLike({ kind: 'media', mediaId: mediaId })"
       >
         <Icon
           :icon="
-            likedTrackIds.includes(track.id) ? icons.heartFilled : icons.heart
+            likedTrackIds.includes(mediaId) ? icons.heartFilled : icons.heart
           "
           aria-hidden="true"
         />
         {{
-          likedTrackIds.includes(track.id)
+          likedTrackIds.includes(mediaId)
             ? t("context.unlike")
             : t("context.like")
         }}
       </ContextMenuItem>
       <DownloadProgressTooltip
-        :active="isOfflinePending(track.id) && !isSavedOffline(track.id)"
+        v-if="track"
+        :active="isOfflinePending(mediaId) && !isSavedOffline(mediaId)"
         :label="offlineActionLabel()"
-        :progress="offlineProgressFor(track.id) ?? null"
-        :title="track.title"
+        :progress="offlineProgressFor(mediaId) ?? null"
+        :title="title"
         type="track"
       >
         <ContextMenuItem
           :disabled="
-            isOfflinePending(track.id) ||
-            (!isSavedOffline(track.id) && (!canSaveOffline || !track.available))
+            isOfflinePending(mediaId) ||
+            (!isSavedOffline(mediaId) && (!canSaveOffline || !available))
           "
-          :aria-busy="isOfflinePending(track.id)"
+          :aria-busy="isOfflinePending(mediaId)"
           @select="toggleOffline"
         >
           <ProgressCircle
-            v-if="isOfflinePending(track.id) && !isSavedOffline(track.id)"
-            :value="offlineProgressFor(track.id) ?? null"
+            v-if="isOfflinePending(mediaId) && !isSavedOffline(mediaId)"
+            :value="offlineProgressFor(mediaId) ?? null"
             :label="offlineActionLabel()"
             size="sm"
           />
           <Icon
             v-else
             :icon="
-              isSavedOffline(track.id) ? icons.cloudCheck : icons.cloudDownload
+              isSavedOffline(mediaId) ? icons.cloudCheck : icons.cloudDownload
             "
             aria-hidden="true"
             :class="
-              isSavedOffline(track.id)
-                ? 'text-primary'
-                : 'text-muted-foreground'
+              isSavedOffline(mediaId) ? 'text-primary' : 'text-muted-foreground'
             "
           />
           {{ offlineActionLabel() }}
         </ContextMenuItem>
       </DownloadProgressTooltip>
       <ContextMenuItem
-        :disabled="downloading || serverLost || !track.available"
+        v-if="track"
+        :disabled="downloading || serverLost || !available"
         @select="download"
       >
         <Icon :icon="icons.download" aria-hidden="true" />
         {{ downloading ? t("common.downloading") : t("common.download") }}
       </ContextMenuItem>
-      <ContextMenuSeparator />
-      <ContextMenuItem v-if="albumRouteValue" as-child>
-        <NuxtLink :to="albumRouteValue">
+      <template v-if="track">
+        <ContextMenuSeparator />
+        <ContextMenuItem v-if="albumRouteValue" as-child>
+          <NuxtLink :to="albumRouteValue">
+            <Icon :icon="icons.album" aria-hidden="true" />
+            {{
+              t(
+                mediaType === "audiobook"
+                  ? "context.goToAudiobook"
+                  : mediaType === "podcast"
+                    ? "context.goToPodcast"
+                    : "context.goToAlbum",
+              )
+            }}
+          </NuxtLink>
+        </ContextMenuItem>
+        <ContextMenuItem v-else-if="music" disabled>
           <Icon :icon="icons.album" aria-hidden="true" />
-          {{
-            t(
-              track.mediaType === "audiobook"
-                ? "context.goToAudiobook"
-                : track.mediaType === "podcast"
-                  ? "context.goToPodcast"
-                  : "context.goToAlbum",
-            )
-          }}
-        </NuxtLink>
-      </ContextMenuItem>
-      <ContextMenuItem v-else-if="music" disabled>
-        <Icon :icon="icons.album" aria-hidden="true" />
-        {{ t("context.goToAlbum") }}
-      </ContextMenuItem>
-      <ContextMenuItem v-if="music && artists.length === 1" as-child>
-        <NuxtLink :to="artistRoute({ name: artists[0]! })">
+          {{ t("context.goToAlbum") }}
+        </ContextMenuItem>
+        <ContextMenuItem v-if="music && artists.length === 1" as-child>
+          <NuxtLink :to="artistRoute({ name: artists[0]! })">
+            <Icon :icon="icons.user" aria-hidden="true" />
+            {{ t("context.goToArtist") }}
+          </NuxtLink>
+        </ContextMenuItem>
+        <ContextMenuSub v-else-if="music && artists.length > 1">
+          <ContextMenuSubTrigger>
+            <Icon :icon="icons.user" aria-hidden="true" />
+            {{ t("context.goToArtists") }}
+            <Icon :icon="icons.caretRight" aria-hidden="true" class="ml-auto" />
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent>
+            <ContextMenuItem v-for="artist in artists" :key="artist" as-child>
+              <NuxtLink :to="artistRoute({ name: artist })">
+                <Icon :icon="icons.user" aria-hidden="true" />
+                {{ artist }}
+              </NuxtLink>
+            </ContextMenuItem>
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+        <ContextMenuItem v-else-if="music" disabled>
           <Icon :icon="icons.user" aria-hidden="true" />
           {{ t("context.goToArtist") }}
-        </NuxtLink>
-      </ContextMenuItem>
-      <ContextMenuSub v-else-if="music && artists.length > 1">
-        <ContextMenuSubTrigger>
-          <Icon :icon="icons.user" aria-hidden="true" />
-          {{ t("context.goToArtists") }}
-          <Icon :icon="icons.caretRight" aria-hidden="true" class="ml-auto" />
-        </ContextMenuSubTrigger>
-        <ContextMenuSubContent>
-          <ContextMenuItem v-for="artist in artists" :key="artist" as-child>
-            <NuxtLink :to="artistRoute({ name: artist })">
-              <Icon :icon="icons.user" aria-hidden="true" />
-              {{ artist }}
-            </NuxtLink>
-          </ContextMenuItem>
-        </ContextMenuSubContent>
-      </ContextMenuSub>
-      <ContextMenuItem v-else-if="music" disabled>
-        <Icon :icon="icons.user" aria-hidden="true" />
-        {{ t("context.goToArtist") }}
-      </ContextMenuItem>
-      <ContextMenuSeparator />
-      <ContextMenuLabel v-if="music && track.metadata" class="text-xs">
-        {{
-          t("context.matchedWith", { provider: track.metadata.providerName })
-        }}
-      </ContextMenuLabel>
-      <ContextMenuLabel
-        v-if="music && track.metadata?.details.length"
-        class="truncate text-xs"
-      >
-        {{
-          track.metadata.details
-            .slice(0, 2)
-            .map(
-              (detail) => `${translate(detail.labelMessage)}: ${detail.value}`,
-            )
-            .join(" · ")
-        }}
-      </ContextMenuLabel>
-      <ContextMenuLabel
-        v-if="music && track.genres.length"
-        class="truncate text-xs"
-      >
-        {{ t("context.genres", { genres: track.genres.join(", ") }) }}
-      </ContextMenuLabel>
-      <ContextMenuItem v-if="music && track.metadata" as-child>
-        <a :href="track.metadata.sourceUrl" target="_blank" rel="noreferrer">
-          <Icon :icon="icons.externalLink" aria-hidden="true" />
-          {{ t("context.viewMetadataSource") }}
-        </a>
-      </ContextMenuItem>
-      <ContextMenuItem
-        v-if="music"
-        :disabled="serverLost"
-        @select="openMetadataDialog"
-      >
-        <Icon :icon="icons.search" aria-hidden="true" />
-        {{
-          track.metadata
-            ? t("context.metadataCorrect")
-            : t("context.metadataMatch")
-        }}
-      </ContextMenuItem>
-      <ContextMenuItem
-        v-if="music && track.metadata"
-        :disabled="revertingMetadata || serverLost"
-        @select="revertMetadata"
-      >
-        <Icon :icon="icons.restart" aria-hidden="true" />
-        {{
-          revertingMetadata
-            ? t("context.metadataRestoring")
-            : t("context.metadataRestore")
-        }}
-      </ContextMenuItem>
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuLabel v-if="music && metadata" class="text-xs">
+          {{ t("context.matchedWith", { provider: metadata.providerName }) }}
+        </ContextMenuLabel>
+        <ContextMenuLabel
+          v-if="music && metadata?.details.length"
+          class="truncate text-xs"
+        >
+          {{
+            metadata.details
+              .slice(0, 2)
+              .map(
+                (detail) =>
+                  `${translate(detail.labelMessage)}: ${detail.value}`,
+              )
+              .join(" · ")
+          }}
+        </ContextMenuLabel>
+        <ContextMenuLabel
+          v-if="music && genres.length"
+          class="truncate text-xs"
+        >
+          {{ t("context.genres", { genres: genres.join(", ") }) }}
+        </ContextMenuLabel>
+        <ContextMenuItem v-if="music && metadata" as-child>
+          <a :href="metadata.sourceUrl" target="_blank" rel="noreferrer">
+            <Icon :icon="icons.externalLink" aria-hidden="true" />
+            {{ t("context.viewMetadataSource") }}
+          </a>
+        </ContextMenuItem>
+        <ContextMenuItem
+          v-if="music"
+          :disabled="serverLost"
+          @select="openMetadataDialog"
+        >
+          <Icon :icon="icons.search" aria-hidden="true" />
+          {{
+            metadata ? t("context.metadataCorrect") : t("context.metadataMatch")
+          }}
+        </ContextMenuItem>
+        <ContextMenuItem
+          v-if="music && metadata"
+          :disabled="revertingMetadata || serverLost"
+          @select="revertMetadata"
+        >
+          <Icon :icon="icons.restart" aria-hidden="true" />
+          {{
+            revertingMetadata
+              ? t("context.metadataRestoring")
+              : t("context.metadataRestore")
+          }}
+        </ContextMenuItem>
+        <ContextMenuItem v-if="!playable" as-child>
+          <NuxtLink :to="searchLocation">
+            <Icon :icon="icons.search" aria-hidden="true" />
+            {{ t("context.search") }}
+          </NuxtLink>
+        </ContextMenuItem>
+      </template>
+      <template v-else>
+        <ContextMenuSeparator />
+        <ContextMenuItem as-child>
+          <NuxtLink :to="searchLocation">
+            <Icon :icon="icons.search" aria-hidden="true" />
+            {{ t("context.search") }}
+          </NuxtLink>
+        </ContextMenuItem>
+      </template>
     </ContextMenuContent>
   </ContextMenu>
 
@@ -467,7 +519,7 @@ async function revertMetadata() {
           {{ t("context.metadataDialogTitle") }}
         </DialogTitle>
         <DialogDescription class="mt-1 text-sm text-muted-foreground">
-          {{ t("context.metadataDialogDescription", { track: track.title }) }}
+          {{ t("context.metadataDialogDescription", { track: title }) }}
         </DialogDescription>
         <form class="mt-4 flex gap-2" @submit.prevent="searchMetadata">
           <Input

@@ -1,4 +1,8 @@
-import type { AlbumSummaryResponse, MediaResponse } from "@peridot/contracts";
+import type {
+  AlbumSummaryResponse,
+  ArtistSummaryResponse,
+  MediaResponse,
+} from "@peridot/contracts";
 
 export interface AlbumGroup {
   key: string;
@@ -67,6 +71,12 @@ export function splitArtistCredit(value: string): string[] {
     .split(ARTIST_SEPARATOR)
     .map((artist) => artist.trim())
     .filter(Boolean);
+}
+
+export function artistCreditsMatch(left: string, right: string): boolean {
+  const normalizeCredits = (value: string) =>
+    splitArtistCredit(value).map(normalize).sort().join("\u0000");
+  return normalizeCredits(left) === normalizeCredits(right);
 }
 
 export function trackArtistNames(
@@ -311,6 +321,72 @@ export function findArtist(
 
 export function artistRoute(artist: { name: string; localName?: string }) {
   return `/artists/${encodeURIComponent(artist.localName ?? artist.name)}`;
+}
+
+export function placeholderArtistRoute(name: string) {
+  return `/artists/${encodeURIComponent(name)}?source=spotify`;
+}
+
+export function placeholderAlbumRoute(album: {
+  title: string;
+  artist?: string;
+}) {
+  return `/albums/${encodeURIComponent(album.title)}${routeQuery({
+    artist: album.artist,
+    source: "spotify",
+  })}`;
+}
+
+export function placeholderArtistId(name: string) {
+  return `external:artist:${encodeURIComponent(normalize(name))}`;
+}
+
+export function placeholderAlbumId(title: string, artist: string) {
+  return `external:album:${encodeURIComponent(normalize(artist))}:${encodeURIComponent(
+    normalize(title),
+  )}`;
+}
+
+export function isPlaceholderArtist(artist: Pick<ArtistSummaryResponse, "id">) {
+  return artist.id.startsWith("external:artist:");
+}
+
+export function isPlaceholderAlbum(album: Pick<AlbumSummaryResponse, "id">) {
+  return album.id.startsWith("external:album:");
+}
+
+export function placeholderArtistSummary(name: string): ArtistSummaryResponse {
+  return {
+    id: placeholderArtistId(name),
+    name: name.trim(),
+    localName: name.trim(),
+    albumCount: 0,
+    trackCount: 0,
+    durationMs: null,
+    imageUrl: null,
+    metadata: null,
+    available: true,
+    liked: false,
+  };
+}
+
+export function placeholderAlbumSummary(
+  title: string,
+  artist: string,
+): AlbumSummaryResponse {
+  return {
+    id: placeholderAlbumId(title, artist),
+    title: title.trim(),
+    artist: artist.trim(),
+    artists: splitArtistCredit(artist),
+    sourceKinds: [],
+    coverUrl: null,
+    trackCount: 0,
+    durationMs: null,
+    releaseYear: null,
+    available: true,
+    liked: false,
+  };
 }
 
 export function albumSummaryFromTrack(

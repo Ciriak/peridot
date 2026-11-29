@@ -29,11 +29,17 @@ test("collection counts use exact totals beside section headings", async () => {
     );
   }
 
-  assert.match(pages[0]!, /loading \? t\("common\.loading"\) : totalCount/);
-  assert.match(pages[1]!, /loading \? t\("common\.loading"\) : totalCount/);
-  assert.match(pages[2]!, /loading \? t\("common\.loading"\) : totalCount/);
-  assert.match(pages[3]!, /loading \? t\("common\.loading"\) : totalCount/);
-  assert.match(pages[4]!, /loading \? t\("common\.loading"\) : totalCount/);
+  for (const page of pages.slice(0, 5)) {
+    assert.match(
+      page,
+      /<Skeleton v-if="loading" class="h-5 w-10 rounded-full" \/>/,
+      "Initial count loading uses a placeholder in the badge position",
+    );
+    assert.match(
+      page,
+      /<Badge v-else variant="secondary">\{\{ totalCount \}\}<\/Badge>/,
+    );
+  }
   assert.match(pages[5]!, /t\("count\.track", \{ count: totalCount \}/);
   assert.match(pages[6]!, /count: displayedArtistResults\.length/);
   assert.match(pages[6]!, /count: displayedAudiobookResults\.length/);

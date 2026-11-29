@@ -148,6 +148,20 @@ test("Spinner uses the classic shadcn animated loader icon", async () => {
   assert.match(html, /class="[^"]*size-6/);
   assert.match(html, /animate-spin/);
 });
+test("Skeleton renders a motion-safe decorative placeholder", async () => {
+  const html = await render(
+    "Skeleton",
+    { class: "h-4 w-32" },
+    undefined,
+    "skeleton",
+  );
+  assert.match(html, /data-slot="skeleton"/);
+  assert.match(html, /aria-hidden="true"/);
+  assert.match(html, /animate-pulse/);
+  assert.match(html, /bg-muted/);
+  assert.match(html, /motion-reduce:animate-none/);
+  assert.match(html, /h-4 w-32/);
+});
 test("ProgressCircle starts its first rendered arc at zero while exposing current progress", async () => {
   const html = await render(
     "ProgressCircle",

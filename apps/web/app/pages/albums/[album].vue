@@ -5,13 +5,14 @@ import type { AlbumSummaryResponse } from "@peridot/contracts";
 import { Badge } from "@peridot/ui/components/ui/badge";
 import { Button } from "@peridot/ui/components/ui/button";
 import { ScrollingText } from "@peridot/ui/components/ui/scrolling-text";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
 import { computed, onMounted, ref, watch } from "vue";
 import AlbumContextMenu from "../../components/AlbumContextMenu.vue";
 import AlbumLink from "../../components/AlbumLink.vue";
 import BackButton from "../../components/BackButton.vue";
+import DetailSkeleton from "../../components/DetailSkeleton.vue";
 import FadeInImage from "../../components/FadeInImage.vue";
 import LikeButton from "../../components/LikeButton.vue";
+import ListSkeleton from "../../components/ListSkeleton.vue";
 import ScrolledHeader from "../../components/ScrolledHeader.vue";
 import TrackArtistLinks from "../../components/TrackArtistLinks.vue";
 import TrackTable from "../../components/TrackTable.vue";
@@ -29,7 +30,10 @@ import { useSession } from "../../composables/use-session";
 import { loadCollectionTracks } from "../../lib/catalog-collections";
 import { icons } from "../../lib/icons";
 import {
+  artistCreditsMatch,
   formatTrackDuration,
+  isPlaceholderAlbum,
+  placeholderAlbumSummary,
   trackCoverUrl,
   mediaIdFromTitleHash,
   type TrackSort,
@@ -74,7 +78,11 @@ const requestedAlbumId = computed(() => {
   const value = route.query.id;
   return String(Array.isArray(value) ? (value[0] ?? "") : (value ?? ""));
 });
+const placeholderRequested = computed(() => route.query.source === "spotify");
 const album = ref<AlbumSummaryResponse | null>(null);
+const spotifyPlaceholder = computed(() =>
+  album.value ? isPlaceholderAlbum(album.value) : false,
+);
 const offlinePlaybackError = ref("");
 const {
   items: albumMatches,
@@ -223,18 +231,37 @@ watch([albumTitle, albumArtist, requestedAlbumId, address, token], () => {
   loadAlbum();
 });
 watch(
-  albumMatches,
-  (matches) => {
+  [
+    albumMatches,
+    albumMatchesLoading,
+    albumTitle,
+    albumArtist,
+    requestedAlbumId,
+    placeholderRequested,
+  ],
+  ([
+    matches,
+    matchesLoading,
+    requestedTitle,
+    requestedArtist,
+    requestedId,
+    requestedPlaceholder,
+  ]) => {
     const nextAlbum =
-      matches.find((candidate) => candidate.id === requestedAlbumId.value) ??
+      matches.find((candidate) => candidate.id === requestedId) ??
       matches.find(
         (candidate) =>
-          candidate.title.toLowerCase() === albumTitle.value.toLowerCase() &&
-          candidate.artist.toLowerCase() === albumArtist.value.toLowerCase(),
+          candidate.title.toLowerCase() === requestedTitle.toLowerCase() &&
+          artistCreditsMatch(candidate.artist, requestedArtist),
       ) ??
       null;
-    const changed = nextAlbum?.id !== album.value?.id;
-    album.value = nextAlbum;
+    const fallback =
+      !nextAlbum && requestedPlaceholder && !matchesLoading
+        ? placeholderAlbumSummary(requestedTitle, requestedArtist)
+        : null;
+    const resolved = nextAlbum ?? fallback;
+    const changed = resolved?.id !== album.value?.id;
+    album.value = resolved;
     if (nextAlbum && changed) void loadTracks();
   },
   { immediate: true },
@@ -248,14 +275,7 @@ onMounted(() => {
 <template>
   <BackButton />
 
-  <div
-    v-if="albumLoading"
-    role="status"
-    class="flex items-center gap-3 rounded-lg border p-6 text-sm text-muted-foreground"
-  >
-    <PeridotSpinner :label="t('page.album.loading')" />
-    {{ t("page.album.loading") }}…
-  </div>
+  <DetailSkeleton v-if="albumLoading" :label="t('page.album.loading')" />
   <div
     v-else-if="albumError"
     role="alert"
@@ -284,12 +304,13 @@ onMounted(() => {
       :cover-fade-in="!coverFromCache"
       @play="toggleAlbumPlayback"
     >
-      <AlbumContextMenu :album="album">
+      <AlbumContextMenu :album="album" :placeholder="spotifyPlaceholder">
         <section
           aria-labelledby="album-heading"
           class="relative flex flex-col gap-6 rounded-lg border bg-card p-6 text-card-foreground sm:flex-row sm:items-end"
         >
           <LikeButton
+            v-if="!spotifyPlaceholder"
             class="absolute right-4 top-4"
             :liked="likedAlbumIds.includes(album.id) || album.liked"
             :label="album.title"
@@ -335,12 +356,15 @@ onMounted(() => {
               id="album-heading"
               class="text-3xl font-semibold tracking-tight"
             >
-              <AlbumLink :album="album">
+              <AlbumLink :album="album" :placeholder="spotifyPlaceholder">
                 <ScrollingText class="w-full">{{ album.title }}</ScrollingText>
               </AlbumLink>
             </h1>
             <ScrollingText class="w-full text-sm text-muted-foreground">
-              <TrackArtistLinks :artists="album.artists" />
+              <TrackArtistLinks
+                :artists="album.artists"
+                :placeholder="spotifyPlaceholder"
+              />
             </ScrollingText>
             <div class="flex flex-wrap items-center gap-3">
               <Button
@@ -388,7 +412,14 @@ onMounted(() => {
         {{ t("components.tracks.label") }}
       </h2>
       <div
-        v-if="tracksError"
+        v-if="spotifyPlaceholder"
+        role="status"
+        class="rounded-lg border bg-card p-6 text-sm text-muted-foreground"
+      >
+        {{ t("page.album.spotifyPlaceholder") }}
+      </div>
+      <div
+        v-else-if="tracksError"
         role="alert"
         class="space-y-3 rounded-lg border p-6 text-sm"
       >
@@ -397,17 +428,12 @@ onMounted(() => {
           t("common.tryAgain")
         }}</Button>
       </div>
-      <div
+      <ListSkeleton
         v-else-if="tracksLoading && !tracks.length"
-        role="status"
-        class="flex items-center gap-2 text-sm text-muted-foreground"
-      >
-        <PeridotSpinner
-          :label="t('components.tracks.loading')"
-          class="size-4"
-        />
-        {{ t("components.tracks.loading") }}
-      </div>
+        :label="t('components.tracks.loading')"
+        :rows="6"
+        :actions="false"
+      />
       <TrackTable
         v-else-if="tracks.length"
         :tracks="tracks"

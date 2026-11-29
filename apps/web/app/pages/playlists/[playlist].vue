@@ -12,10 +12,17 @@ import { Icon } from "@iconify/vue/offline";
 import { Badge } from "@peridot/ui/components/ui/badge";
 import { Button } from "@peridot/ui/components/ui/button";
 import { ScrollingText } from "@peridot/ui/components/ui/scrolling-text";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
+import {
+  TooltipContent,
+  TooltipPortal,
+  TooltipProvider,
+  TooltipRoot,
+  TooltipTrigger,
+} from "reka-ui";
 import { computed, onMounted, ref } from "vue";
 import AddTracksToPlaylistDialog from "../../components/AddTracksToPlaylistDialog.vue";
 import BackButton from "../../components/BackButton.vue";
+import DetailSkeleton from "../../components/DetailSkeleton.vue";
 import LikedTracksOfflineToggle from "../../components/LikedTracksOfflineToggle.vue";
 import ListSearchBar from "../../components/ListSearchBar.vue";
 import LikeButton from "../../components/LikeButton.vue";
@@ -63,6 +70,11 @@ const { query, searchQuery, clear } = useListSearch();
 const automatic = computed(() =>
   playlist.value ? isAutomaticPlaylistKind(playlist.value.kind) : false,
 );
+const imported = computed(() => playlist.value?.kind === "external");
+const importedSource = computed(
+  () => playlist.value?.link?.accountName.trim() || "Spotify",
+);
+const searchable = computed(() => automatic.value || imported.value);
 const likedAutomatic = computed(() => playlist.value?.kind === "liked-tracks");
 const recentlyAdded = computed(() => playlist.value?.kind === "recently-added");
 const {
@@ -97,7 +109,7 @@ const currentEntries = computed(() => {
   return entries.filter((entry) => entry.media && liked.has(entry.media.id));
 });
 const filteredEntries = computed(() =>
-  automatic.value
+  searchable.value
     ? filterPlaylistEntries(currentEntries.value, searchQuery.value)
     : currentEntries.value,
 );
@@ -114,6 +126,7 @@ const playlistActive = computed(() =>
 const playlistTarget = computed(() => ({
   kind: "playlist" as const,
   id: playlist.value?.id ?? "",
+  recordActivity: Boolean(playlist.value && !automatic.value),
 }));
 const playlistPlayLabel = computed(() =>
   playlist.value
@@ -209,14 +222,7 @@ onMounted(() => void load());
 <template>
   <BackButton />
 
-  <div
-    v-if="loading"
-    role="status"
-    class="flex items-center gap-3 rounded-lg border p-6 text-sm text-muted-foreground"
-  >
-    <PeridotSpinner :label="t('page.playlist.loading')" />
-    {{ t("page.playlist.loading") }}
-  </div>
+  <DetailSkeleton v-if="loading" :label="t('page.playlist.loading')" />
   <div
     v-else-if="error"
     role="alert"
@@ -256,7 +262,38 @@ onMounted(() => void load());
           <PlaylistCover :cover-urls="coverUrls" :kind="playlist.kind" />
         </div>
         <div class="min-w-0 flex-1 space-y-3 pr-12">
+          <TooltipProvider v-if="imported" :delay-duration="150">
+            <TooltipRoot>
+              <TooltipTrigger as-child>
+                <span
+                  tabindex="0"
+                  class="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground"
+                >
+                  <Icon
+                    :icon="icons.spotify"
+                    aria-hidden="true"
+                    class="size-4"
+                  />
+                  {{ t("page.playlist.importedLabel") }}
+                </span>
+              </TooltipTrigger>
+              <TooltipPortal>
+                <TooltipContent
+                  side="top"
+                  :side-offset="6"
+                  class="z-50 rounded-md border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md"
+                >
+                  {{
+                    t("page.playlist.importedFrom", {
+                      source: importedSource,
+                    })
+                  }}
+                </TooltipContent>
+              </TooltipPortal>
+            </TooltipRoot>
+          </TooltipProvider>
           <p
+            v-else
             class="text-xs font-medium uppercase tracking-wide text-muted-foreground"
           >
             {{
@@ -298,7 +335,7 @@ onMounted(() => void load());
               @toggle="toggleLike(likeTarget)"
             />
             <Button
-              v-if="!automatic"
+              v-if="!automatic && !imported"
               variant="ghost"
               size="icon-lg"
               :disabled="status === 'lost'"
@@ -309,7 +346,7 @@ onMounted(() => void load());
               <Icon :icon="icons.edit" aria-hidden="true" class="size-5" />
             </Button>
             <Button
-              v-if="!automatic"
+              v-if="!automatic && !imported"
               variant="ghost"
               size="icon-lg"
               :disabled="status === 'lost'"
@@ -352,7 +389,7 @@ onMounted(() => void load());
           {{ t("playlistTracks.heading") }}
         </h2>
         <ListSearchBar
-          v-if="automatic && currentEntries.length"
+          v-if="searchable && currentEntries.length"
           v-model="query"
           :label="
             t('components.listSearch.label', {
@@ -364,7 +401,7 @@ onMounted(() => void load());
           @clear="clear"
         />
         <Button
-          v-if="!automatic"
+          v-if="!automatic && !imported"
           variant="outline"
           :disabled="status === 'lost' || mutating"
           @click="addOpen = true"
@@ -376,8 +413,8 @@ onMounted(() => void load());
       <PlaylistTrackList
         v-if="filteredEntries.length"
         :entries="filteredEntries"
-        :editable="!automatic && status !== 'lost' && !mutating"
-        :read-only="automatic"
+        :editable="!automatic && !imported && status !== 'lost' && !mutating"
+        :read-only="automatic || imported"
         :show-track-likes="!likedAutomatic"
         @play="playFrom"
         @remove="removeEntry"
@@ -408,6 +445,26 @@ onMounted(() => void load());
         </p>
       </div>
       <div
+        v-else-if="imported"
+        role="status"
+        class="space-y-2 rounded-lg border bg-card p-6 text-card-foreground"
+      >
+        <p class="font-medium">
+          {{
+            currentEntries.length
+              ? t("page.playlist.noMatches")
+              : t("page.playlist.importedEmptyTitle")
+          }}
+        </p>
+        <p class="text-sm text-muted-foreground">
+          {{
+            currentEntries.length
+              ? t("page.playlist.importedNoMatches")
+              : t("page.playlist.importedEmptyDescription")
+          }}
+        </p>
+      </div>
+      <div
         v-else
         class="space-y-4 rounded-lg border bg-card p-6 text-card-foreground"
       >
@@ -422,7 +479,7 @@ onMounted(() => void load());
     </section>
 
     <PlaylistNameDialog
-      v-if="!automatic"
+      v-if="!automatic && !imported"
       v-model:open="renameOpen"
       mode="rename"
       :initial-name="playlist.name"
@@ -431,14 +488,14 @@ onMounted(() => void load());
       @submit="rename"
     />
     <PlaylistDeleteDialog
-      v-if="!automatic"
+      v-if="!automatic && !imported"
       v-model:open="deleteOpen"
       :name="playlist.name"
       :pending="mutating"
       @confirm="removePlaylist"
     />
     <AddTracksToPlaylistDialog
-      v-if="!automatic"
+      v-if="!automatic && !imported"
       v-model:open="addOpen"
       :playlist="playlist"
     />

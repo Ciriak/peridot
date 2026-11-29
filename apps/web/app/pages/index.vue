@@ -5,8 +5,8 @@ import {
   RECENTLY_ADDED_PLAYLIST_ID,
 } from "@peridot/contracts";
 import { Button } from "@peridot/ui/components/ui/button";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import CardGridSkeleton from "../components/CardGridSkeleton.vue";
 import CatalogCard from "../components/CatalogCard.vue";
 import { useInteractionFrozenList } from "../composables/use-interaction-frozen-list";
 import { usePlaylistList } from "../composables/use-playlists";
@@ -134,14 +134,11 @@ onBeforeUnmount(() => {
       <h2 id="home-suggestions-heading" class="text-lg font-semibold">
         {{ t("page.home.suggestions") }}
       </h2>
-      <div
+      <CardGridSkeleton
         v-if="contentLoading && !contentCount"
-        role="status"
-        class="flex items-center gap-3 rounded-lg border p-6 text-sm text-muted-foreground"
-      >
-        <PeridotSpinner :label="t('page.home.loadingSuggestions')" />
-        {{ t("page.home.loadingSuggestions") }}
-      </div>
+        :label="t('page.home.loadingSuggestions')"
+        :count="5"
+      />
       <div
         v-else-if="contentError && !contentCount"
         role="alert"
@@ -166,16 +163,17 @@ onBeforeUnmount(() => {
           :item="item"
         />
       </div>
+      <CardGridSkeleton
+        v-else-if="!contentLoaded"
+        :label="t('page.home.loadingSuggestions')"
+        :count="5"
+      />
       <p
         v-else
         role="status"
         class="rounded-lg border p-6 text-sm text-muted-foreground"
       >
-        {{
-          contentLoaded
-            ? t("page.home.noSuggestions")
-            : t("page.home.loadingSuggestions")
-        }}
+        {{ t("page.home.noSuggestions") }}
       </p>
     </section>
   </div>

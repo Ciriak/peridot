@@ -44,6 +44,7 @@ import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { definePageMeta, useI18n } from "#imports";
 import { useQueryScope } from "../../../composables/use-query-scope";
+import ListSkeleton from "../../../components/ListSkeleton.vue";
 import { useAdminSourcesQuery } from "../../../composables/use-admin-queries";
 import { useServer } from "../../../composables/use-server";
 import { useServerConnection } from "../../../composables/use-server-connection";
@@ -345,6 +346,11 @@ onBeforeUnmount(() => {
     <p v-if="clients.error.value || (!open && error)" role="alert">
       {{ error || clients.error.value?.message }}
     </p>
+    <ListSkeleton
+      v-if="clients.isPending.value"
+      :label="t('common.loading')"
+      :rows="3"
+    />
     <div
       v-for="client in clients.data.value"
       :key="client.id"

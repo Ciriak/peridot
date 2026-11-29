@@ -2,6 +2,7 @@
 import { definePageMeta, navigateTo, useHead, useI18n } from "#imports";
 import { Button } from "@peridot/ui/components/ui/button";
 import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
+import { Skeleton } from "@peridot/ui/components/ui/skeleton";
 import {
   Background,
   setupVueFlow,
@@ -115,7 +116,8 @@ function openNodeSettings(event: NodeMouseEvent<OverviewDiagramNode>) {
         <h2 class="text-2xl font-semibold tracking-tight">
           {{ t("settings.overview.title") }}
         </h2>
-        <span class="text-sm text-muted-foreground">
+        <Skeleton v-if="overview.loading.value" class="h-4 w-24 rounded-sm" />
+        <span v-else class="text-sm text-muted-foreground">
           {{
             t(
               "count.overviewConnection",
@@ -150,13 +152,25 @@ function openNodeSettings(event: NodeMouseEvent<OverviewDiagramNode>) {
       <div
         v-if="overview.loading.value"
         role="status"
-        class="absolute inset-0 z-10 flex items-center justify-center gap-3 bg-card/80 text-sm text-muted-foreground"
+        :aria-label="t('settings.overview.loading')"
+        class="absolute inset-0 z-10 overflow-hidden bg-card/80 p-6"
       >
-        <PeridotSpinner
-          :label="t('settings.overview.loading')"
-          class="size-5"
-        />
-        {{ t("settings.overview.loading") }}
+        <div
+          aria-hidden="true"
+          class="grid h-full min-h-64 grid-cols-1 items-center gap-6 md:grid-cols-3"
+        >
+          <div class="space-y-3">
+            <Skeleton class="h-20 w-full rounded-xl" />
+            <Skeleton class="h-20 w-full rounded-xl" />
+            <Skeleton class="h-20 w-full rounded-xl" />
+          </div>
+          <Skeleton class="mx-auto h-28 w-48 rounded-xl" />
+          <div class="space-y-3">
+            <Skeleton class="h-20 w-full rounded-xl" />
+            <Skeleton class="h-20 w-full rounded-xl" />
+            <Skeleton class="h-20 w-full rounded-xl" />
+          </div>
+        </div>
       </div>
       <VueFlow
         v-if="!overview.loading.value"

@@ -16,6 +16,7 @@ import type { Database } from "./database.js";
 import { sendError } from "./http.js";
 import { effectiveMediaFields } from "./media-response.js";
 import { message } from "./messages.js";
+import { ensureExternalPlaylistMedia } from "./playlist-media-drafts.js";
 import type {
   PlaylistAccountRow,
   PlaylistLinkRow,
@@ -90,6 +91,13 @@ function accountHandle(
         )
       : {},
   };
+}
+
+function playlistReference(connectors: ConnectorRegistry, kind: string) {
+  const connector = connectors.get(kind);
+  return connector?.role === "playlist-account"
+    ? (connector.playlistReference ?? null)
+    : null;
 }
 
 function linkResponse(
@@ -218,10 +226,10 @@ async function synchronize(
   unchanged: number;
   unmatched: number;
 }> {
-  const connector = registry.require(
-    account.kind,
-    "playlist-account",
-  ).playlistReference;
+  const connector = playlistReference(registry, account.kind);
+  if (!connector) {
+    throw new Error("This playlist source does not support synchronization.");
+  }
   const remote = await connector.readPlaylist(
     accountHandle(account, credentials),
     link.externalPlaylistId,
@@ -260,9 +268,22 @@ async function synchronize(
       const identityKey = itemIdentity(account.kind, item.externalTrackId);
       remoteIdentities.add(identityKey);
       const current = existingByIdentity.get(identityKey);
+      const playlistMediaId =
+        mediaId ??
+        current?.mediaId ??
+        (
+          await ensureExternalPlaylistMedia(transaction, {
+            provider: account.kind,
+            externalTrackId: item.externalTrackId,
+            title: item.title,
+            artist: item.artist,
+            album: item.album,
+            durationMs: item.durationMs,
+          })
+        ).id;
       const snapshot = {
         position,
-        mediaId,
+        mediaId: playlistMediaId,
         externalProvider: account.kind,
         externalTrackId: item.externalTrackId,
         matchStatus: mediaId ? "matched" : "unmatched",
@@ -281,7 +302,7 @@ async function synchronize(
       } else {
         const same =
           current.position === position &&
-          current.mediaId === mediaId &&
+          current.mediaId === playlistMediaId &&
           current.externalTrackId === item.externalTrackId &&
           current.snapshotTitle === item.title &&
           current.snapshotArtist === item.artist &&
@@ -329,15 +350,18 @@ export function registerPlaylistLinkRoutes(
 ) {
   app.get(
     "/api/playlist-accounts",
-    async (request): Promise<PlaylistAccountListResponse> => ({
-      items: (
-        await database.orm.PlaylistAccount.where({
-          userId: request.authenticatedUser!.id,
-        })
-          .orderBy((account) => account.createdAt.asc())
-          .all()
-      ).map(accountResponse),
-    }),
+    async (request): Promise<PlaylistAccountListResponse> => {
+      const accounts = await database.orm.PlaylistAccount.where({
+        userId: request.authenticatedUser!.id,
+      })
+        .orderBy((account) => account.createdAt.asc())
+        .all();
+      return {
+        items: accounts
+          .filter((account) => playlistReference(connectors, account.kind))
+          .map(accountResponse),
+      };
+    },
   );
 
   app.post<{ Body: Partial<CreatePlaylistAccountRequest> }>(
@@ -391,6 +415,15 @@ export function registerPlaylistLinkRoutes(
         request.params.id,
       );
       if (!account) return reply.code(404).send();
+      if (!playlistReference(connectors, account.kind)) {
+        return sendError(
+          reply,
+          409,
+          "external_playlist_read_only",
+          "Remove imported playlists from Library settings.",
+          message("api.message.externalPlaylistReadOnly"),
+        );
+      }
       await database.orm.PlaylistAccount.where({ id: account.id }).delete();
       return reply.code(204).send();
     },
@@ -405,13 +438,21 @@ export function registerPlaylistLinkRoutes(
         request.params.id,
       );
       if (!account) return reply.code(404).send();
+      const connector = playlistReference(connectors, account.kind);
+      if (!connector) {
+        return sendError(
+          reply,
+          400,
+          "playlist_connector_unavailable",
+          "This playlist source is imported from a file.",
+          message("api.message.connectorInvalid"),
+        );
+      }
       try {
         return {
-          items: await connectors
-            .require(account.kind, "playlist-account")
-            .playlistReference.listPlaylists(
-              accountHandle(account, credentials),
-            ),
+          items: await connector.listPlaylists(
+            accountHandle(account, credentials),
+          ),
         };
       } catch {
         return sendError(
@@ -435,6 +476,16 @@ export function registerPlaylistLinkRoutes(
       request.params.id,
     );
     if (!account) return reply.code(404).send();
+    const connector = playlistReference(connectors, account.kind);
+    if (!connector) {
+      return sendError(
+        reply,
+        409,
+        "external_playlist_read_only",
+        "Imported playlists are updated from their files.",
+        message("api.message.externalPlaylistReadOnly"),
+      );
+    }
     const externalPlaylistId = parseLabel(
       request.body?.externalPlaylistId,
       MAX_ID_LENGTH,
@@ -455,22 +506,16 @@ export function registerPlaylistLinkRoutes(
       externalPlaylistId,
     });
     if (existing) return reply.code(409).send();
-    const remote = await connectors
-      .require(account.kind, "playlist-account")
-      .playlistReference.readPlaylist(
-        accountHandle(account, credentials),
-        externalPlaylistId,
-      );
+    const remote = await connector.readPlaylist(
+      accountHandle(account, credentials),
+      externalPlaylistId,
+    );
     const playlist = await database.orm.Playlist.create({
       userId: request.authenticatedUser!.id,
       kind: "external",
       name:
         (
-          await connectors
-            .require(account.kind, "playlist-account")
-            .playlistReference.listPlaylists(
-              accountHandle(account, credentials),
-            )
+          await connector.listPlaylists(accountHandle(account, credentials))
         ).find((item) => item.id === externalPlaylistId)?.title ??
         "Imported playlist",
     });
@@ -519,6 +564,15 @@ export function registerPlaylistLinkRoutes(
           )
         : null;
       if (!link || !account) return reply.code(404).send();
+      if (!playlistReference(connectors, account.kind)) {
+        return sendError(
+          reply,
+          409,
+          "external_playlist_read_only",
+          "Imported playlists are updated from their files.",
+          message("api.message.externalPlaylistReadOnly"),
+        );
+      }
       try {
         const result = await synchronize(
           database,

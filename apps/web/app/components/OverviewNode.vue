@@ -11,6 +11,7 @@ import {
 } from "../lib/overview-flow";
 import { icons } from "../lib/icons";
 import { sourceKindIcon, sourceKindLabelKey } from "../lib/source-label";
+import ReleaseIndexerIcon from "./ReleaseIndexerIcon.vue";
 
 const props = defineProps<NodeProps<OverviewFlowNode>>();
 const data = computed(() => props.data as OverviewNodeData);
@@ -107,6 +108,11 @@ const targetPositions = [
             :src="logo"
             alt=""
             aria-hidden="true"
+            class="size-4"
+          />
+          <ReleaseIndexerIcon
+            v-else-if="data.kind === 'torznab'"
+            :url="data.faviconUrl"
             class="size-4"
           />
           <Icon

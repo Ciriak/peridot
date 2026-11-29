@@ -18,6 +18,12 @@ test("the persistent player controls a native audio element", async () => {
   assert.match(player, /recordTrackPlay\(/);
   assert.match(
     player,
+    /recordPlaylistPlay\(serverAddress, sessionToken, target\.id\)/,
+    "Playlist starts are recorded as playback history",
+  );
+  assert.match(player, /recordPlaylistPlayStart\(target\);/);
+  assert.match(
+    player,
     /await audio\.play\(\);[\s\S]*?lastRecordedPlaybackRequest !== playbackRequest\.value[\s\S]*?recordTrackPlay\(/,
     "Play history is recorded only after successful playback for a new run",
   );

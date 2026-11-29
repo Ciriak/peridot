@@ -201,12 +201,12 @@ test("albums have list and detail routes with derived groups", async () => {
   assert.match(detailPage, /<LikeButton/);
   assert.match(
     detailPage,
-    /<LikeButton\s+class="absolute right-4 top-4"/,
+    /<LikeButton\s+v-if="!spotifyPlaceholder"\s+class="absolute right-4 top-4"/,
     "Album details place the like action at the top right of the header",
   );
   assert.match(
     detailPage,
-    /<AlbumContextMenu :album="album">\s+<section\s+aria-labelledby="album-heading"/,
+    /<AlbumContextMenu :album="album" :placeholder="spotifyPlaceholder">\s+<section\s+aria-labelledby="album-heading"/,
     "The whole album header is the context-menu trigger",
   );
   assert.doesNotMatch(
@@ -286,7 +286,7 @@ test("albums have list and detail routes with derived groups", async () => {
   );
   assert.match(
     trackTable,
-    /<TrackArtwork[\s\S]*icons\.play[\s\S]*<\/TrackArtwork>\s*<div class="min-w-0 flex-1">\s*<div class="flex min-w-0 items-center gap-2">\s*<ScrollingText\s+:id="trackTitleAnchorId\(item\.track\.id\)"\s+class="min-w-0 scroll-mt-20"\s+:class="\{ 'opacity-60': isUnavailable\(item\.track\) \}"[\s\S]*?>\{\{ item\.track\.title \}\}<\/ScrollingText/,
+    /<TrackArtwork[\s\S]*icons\.play[\s\S]*<\/TrackArtwork>\s*<div class="min-w-0 flex-1">\s*<div class="flex min-w-0 items-center gap-2">\s*<ScrollingText\s+:id="trackTitleAnchorId\(item\.track\.id\)"\s+class="min-w-0 scroll-mt-20"\s+:class="\{ 'opacity-50': isUnavailable\(item\.track\) \}"[\s\S]*?>\{\{ item\.track\.title \}\}<\/ScrollingText/,
     "The current-track indicator sits immediately after the track title",
   );
   assert.match(

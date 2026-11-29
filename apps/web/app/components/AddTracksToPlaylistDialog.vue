@@ -6,7 +6,6 @@ import { Badge } from "@peridot/ui/components/ui/badge";
 import { Button } from "@peridot/ui/components/ui/button";
 import { ScrollingText } from "@peridot/ui/components/ui/scrolling-text";
 import { Input } from "@peridot/ui/components/ui/input";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
 import { useQuery } from "@tanstack/vue-query";
 import {
   DialogContent,
@@ -25,6 +24,7 @@ import { albumSummaryFromTrack, trackArtistNames } from "../lib/library";
 import { listTracks } from "../lib/peridot-client";
 import { queryKeys } from "../lib/query-keys";
 import AlbumLink from "./AlbumLink.vue";
+import ListSkeleton from "./ListSkeleton.vue";
 import TrackArtwork from "./TrackArtwork.vue";
 import TrackArtistLinks from "./TrackArtistLinks.vue";
 
@@ -128,14 +128,14 @@ async function add(track: MediaResponse) {
           {{ error }}
         </p>
         <div class="mt-4 min-h-0 flex-1 overflow-y-auto">
-          <div
+          <ListSkeleton
             v-if="query.isPending.value"
-            role="status"
-            class="flex items-center gap-2 p-4 text-sm text-muted-foreground"
-          >
-            <PeridotSpinner :label="t('playlistAdd.loading')" class="size-4" />
-            {{ t("playlistAdd.loading") }}
-          </div>
+            :label="t('playlistAdd.loading')"
+            :rows="3"
+            compact
+            variant="plain"
+            :actions="false"
+          />
           <p
             v-else-if="query.error.value"
             role="alert"

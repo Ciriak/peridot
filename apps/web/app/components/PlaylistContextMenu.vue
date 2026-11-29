@@ -38,6 +38,8 @@ const {
   isPending: isLikePending,
 } = useLikes();
 const automatic = computed(() => isAutomaticPlaylistKind(props.playlist.kind));
+const imported = computed(() => props.playlist.kind === "external");
+const editable = computed(() => !automatic.value && !imported.value);
 const renameOpen = ref(false);
 const deleteOpen = ref(false);
 const pending = ref(false);
@@ -120,7 +122,7 @@ async function removePlaylist() {
       </ContextMenuItem>
       <ContextMenuSeparator v-if="!automatic" />
       <ContextMenuItem
-        v-if="!automatic"
+        v-if="editable"
         :disabled="status === 'lost'"
         @select="openRename"
       >
@@ -128,7 +130,7 @@ async function removePlaylist() {
         {{ t("context.renamePlaylist") }}
       </ContextMenuItem>
       <ContextMenuItem
-        v-if="!automatic"
+        v-if="editable"
         :disabled="status === 'lost'"
         @select="deleteOpen = true"
       >
@@ -145,6 +147,7 @@ async function removePlaylist() {
   </ContextMenu>
 
   <PlaylistNameDialog
+    v-if="editable"
     v-model:open="renameOpen"
     mode="rename"
     :initial-name="playlist.name"
@@ -153,6 +156,7 @@ async function removePlaylist() {
     @submit="rename"
   />
   <PlaylistDeleteDialog
+    v-if="editable"
     v-model:open="deleteOpen"
     :name="playlist.name"
     :pending="pending"

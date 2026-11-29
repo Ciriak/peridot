@@ -363,6 +363,8 @@ test("release indexers are added and configured in a dialog", async () => {
   );
   assert.match(page, /icons\.plus/);
   assert.match(page, /icons\.settings/);
+  assert.match(page, /<ReleaseIndexerIcon/);
+  assert.match(page, /:url="indexer\.faviconUrl"/);
   assert.match(page, /@click="beginEdit\(indexer\)"/);
   assert.match(page, /DropdownMenuRoot/);
   assert.match(page, /icons\.more/);

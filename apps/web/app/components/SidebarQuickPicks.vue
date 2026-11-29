@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { useI18n } from "#imports";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
 import { computed } from "vue";
 import { useInteractionFrozenList } from "../composables/use-interaction-frozen-list";
 import { useQuickPicks } from "../composables/use-quick-picks";
 import { resolveQuickPicks } from "../lib/quick-picks";
+import ListSkeleton from "./ListSkeleton.vue";
 import QuickPickTile from "./QuickPickTile.vue";
 
 const { items, loading, loaded, error } = useQuickPicks();
@@ -40,14 +40,14 @@ function handleFocusOut(event: FocusEvent) {
     >
       {{ t("quickPicks.title") }}
     </h2>
-    <div
+    <ListSkeleton
       v-if="loading && !visibleItems.length"
-      role="status"
-      class="flex items-center gap-2 text-xs text-muted-foreground"
-    >
-      <PeridotSpinner :label="t('quickPicks.loading')" class="size-4" />
-      {{ t("quickPicks.loading") }}
-    </div>
+      :label="t('quickPicks.loading')"
+      :rows="4"
+      compact
+      variant="plain"
+      :actions="false"
+    />
     <p
       v-else-if="error && !visibleItems.length"
       role="alert"

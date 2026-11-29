@@ -40,7 +40,11 @@ import { useServerConnection } from "../composables/use-server-connection";
 import { useSession } from "../composables/use-session";
 import { loadCollectionTracks } from "../lib/catalog-collections";
 import { icons } from "../lib/icons";
-import { artistRoute, trackArtistNames } from "../lib/library";
+import {
+  artistRoute,
+  placeholderArtistRoute,
+  trackArtistNames,
+} from "../lib/library";
 import { queryKeys } from "../lib/query-keys";
 import {
   applyArtistMetadata,
@@ -59,6 +63,7 @@ import {
 
 const props = defineProps<{
   artist: string | ArtistSummaryResponse;
+  placeholder?: boolean;
 }>();
 const { t } = useI18n();
 const { errorMessage } = useLocalizedMessage();
@@ -105,6 +110,11 @@ const artistSummary = computed<ArtistSummaryResponse>(
       available: false,
       liked: false,
     },
+);
+const artistMenuRoute = computed(() =>
+  props.placeholder
+    ? placeholderArtistRoute(referenceName.value)
+    : artistRoute(artistSummary.value),
 );
 const target = computed<LikeTarget>(() => ({
   kind: "artist",
@@ -317,7 +327,7 @@ async function revertMetadata() {
         {{ t("context.playArtist") }}
       </ContextMenuItem>
       <ContextMenuItem
-        :disabled="!likesLoaded || isLikePending(target)"
+        :disabled="placeholder || !likesLoaded || isLikePending(target)"
         @select="toggleLike(target)"
       >
         <Icon
@@ -331,13 +341,13 @@ async function revertMetadata() {
         }}
       </ContextMenuItem>
       <ContextMenuItem as-child>
-        <NuxtLink :to="artistRoute(artistSummary)">
+        <NuxtLink :to="artistMenuRoute">
           <Icon :icon="icons.user" aria-hidden="true" />
           {{ t("context.openArtist", { artist: artistSummary.name }) }}
         </NuxtLink>
       </ContextMenuItem>
       <ContextMenuItem
-        :disabled="serverLost || !artistSummary.id"
+        :disabled="placeholder || serverLost || !artistSummary.id"
         @select="openMetadataDialog"
       >
         <Icon :icon="icons.edit" aria-hidden="true" />

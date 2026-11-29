@@ -89,7 +89,7 @@ watch(
           <div
             aria-hidden="true"
             class="relative mx-auto flex size-56 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted text-muted-foreground shadow-lg sm:size-72"
-            :class="track?.available === false && 'opacity-60'"
+            :class="track?.available === false && 'opacity-50'"
           >
             <Icon :icon="placeholderIcon" aria-hidden="true" class="size-16" />
             <FadeInImage
@@ -124,7 +124,7 @@ watch(
                   v-if="interactive && currentTrackTitleRoute"
                   :to="currentTrackTitleRoute"
                   class="inline-block rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  :class="!track.available && 'opacity-60'"
+                  :class="!track.available && 'opacity-50'"
                 >
                   {{ track.title }}
                 </NuxtLink>

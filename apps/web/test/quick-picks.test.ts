@@ -44,7 +44,7 @@ const tracks: MediaResponse[] = [
   },
 ];
 
-test("quick pick responses preserve server-resolved track and album data", () => {
+test("quick pick responses preserve server-resolved track, album, and playlist data", () => {
   const resolved = resolveQuickPicks([
     {
       kind: "media",
@@ -69,11 +69,30 @@ test("quick pick responses preserve server-resolved track and album data", () =>
         liked: false,
       },
     },
+    {
+      kind: "playlist",
+      key: "playlist:playlist-focus",
+      title: "Deep focus",
+      playlistId: "playlist-focus",
+      playlist: {
+        id: "playlist-focus",
+        kind: "manual",
+        name: "Deep focus",
+        trackCount: 12,
+        availableTrackCount: 10,
+        durationMs: 2_400_000,
+        coverUrls: ["/api/media/track-a/cover"],
+        liked: false,
+        containsTrack: false,
+        createdAt: "2026-11-01T12:00:00.000Z",
+        updatedAt: "2026-11-02T12:00:00.000Z",
+      },
+    },
   ]);
 
   assert.deepEqual(
     resolved.map((item) => item.kind),
-    ["media", "album"],
+    ["media", "album", "playlist"],
   );
   assert.equal(
     resolved[0]?.kind === "media" ? resolved[0].media.title : null,
@@ -93,6 +112,7 @@ test("quick pick responses preserve server-resolved track and album data", () =>
   assert.deepEqual(resolved[1] ? quickPickArtistNames(resolved[1]) : [], [
     "Elliot Lake",
   ]);
+  assert.deepEqual(resolved[2] ? quickPickArtistNames(resolved[2]) : [], []);
   assert.deepEqual(
     quickPickArtistNames({
       kind: "media",
@@ -159,13 +179,25 @@ test("the sidebar renders linked, context-aware quick picks", async () => {
   assert.match(sidebar, /@focusout="handleFocusOut"/);
   assert.match(tile, /import TrackContextMenu/);
   assert.match(tile, /import AlbumContextMenu/);
+  assert.match(tile, /import PlaylistContextMenu/);
   assert.match(
     tile,
     /<TrackContextMenu[\s\S]*:track="item\.media"[\s\S]*@play="toggleItemPlayback"/,
   );
-  assert.match(tile, /<AlbumContextMenu v-else :album="item\.album">/);
-  assert.equal(tile.match(/<QuickPickTileContent/g)?.length, 2);
+  assert.match(
+    tile,
+    /<AlbumContextMenu v-else-if="item\.kind === 'album'" :album="item\.album">/,
+  );
+  assert.match(
+    tile,
+    /<PlaylistContextMenu[\s\S]*:playlist="item\.playlist"[\s\S]*@play="toggleItemPlayback"/,
+  );
+  assert.equal(tile.match(/<QuickPickTileContent/g)?.length, 3);
   assert.match(tile, /props\.item\.kind === "media"[\s\S]*?media\.coverUrl/);
+  assert.match(
+    tile,
+    /props\.item\.kind === "playlist"[\s\S]*?playlist\.coverUrls/,
+  );
   assert.match(content, /props\.coverUrl/);
   assert.match(content, /group\/quick-pick/);
   assert.doesNotMatch(content, /props\.layout|aspect-square h-auto w-full/);
@@ -177,14 +209,14 @@ test("the sidebar renders linked, context-aware quick picks", async () => {
   assert.match(tile, /play\(props\.item\.media\)/);
   assert.match(
     tile,
-    /toggleCollectionPlayback\(albumTarget\.value, albumTracks\)/,
-    "Album quick picks use the optimistic collection playback target",
+    /const target = albumTarget\.value \?\? playlistTarget\.value[\s\S]*?toggleCollectionPlayback\([\s\S]*?target,[\s\S]*?props\.item\.kind === "album" \? albumTracks : playlistTracks/,
+    "Album and playlist quick picks use optimistic collection playback targets",
   );
   assert.match(tile, /togglePlayback\(\)/);
   assert.match(
     tile,
-    /async function toggleItemPlayback\(\) \{[\s\S]*?if \(props\.item\.kind === "media"\)[\s\S]*?play\(props\.item\.media\);[\s\S]*?await toggleCollectionPlayback\(albumTarget\.value, albumTracks\);/,
-    "An album quick pick starts immediately and handles direct tracks synchronously",
+    /async function toggleItemPlayback\(\) \{[\s\S]*?if \(props\.item\.kind === "media"\)[\s\S]*?play\(props\.item\.media\);[\s\S]*?await toggleCollectionPlayback\([\s\S]*?target,[\s\S]*?props\.item\.kind === "album" \? albumTracks : playlistTracks/,
+    "A quick pick starts collections immediately and handles direct tracks synchronously",
   );
   assert.match(
     tile,
@@ -199,17 +231,17 @@ test("the sidebar renders linked, context-aware quick picks", async () => {
   assert.doesNotMatch(tile, /item\.kind === "media" \? "Track" : "Album"/);
   assert.match(
     content,
-    /item\.kind === "media" \? icons\.music : icons\.album/,
+    /props\.item\.kind === "media"[\s\S]*?icons\.music[\s\S]*?props\.item\.kind === "album"[\s\S]*?icons\.album[\s\S]*?icons\.playlist/,
   );
   assert.match(
     content,
-    /props\.item\.kind === 'album' \? icons\.album : icons\.music/,
+    /item\.kind === 'album' \? icons\.album : icons\.music/,
   );
   assert.match(content, /size-3 shrink-0 text-muted-foreground/);
   assert.match(
     content,
-    /trackAlbumTitleRoute\(props\.item\.media\) \?\?[\s\S]*artistRoute\(\{ name: props\.item\.media\.artist \}\)[\s\S]*albumRoute\(props\.item\.album\)/,
-    "Track and album names link to their album details",
+    /trackAlbumTitleRoute\(props\.item\.media\) \?\?[\s\S]*artistRoute\(\{ name: props\.item\.media\.artist \}\)[\s\S]*albumRoute\(props\.item\.album\)[\s\S]*\/playlists\/\$\{props\.item\.playlist\.id\}/,
+    "Track, album, and playlist names link to their detail pages",
   );
   assert.match(
     content,

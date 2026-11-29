@@ -14,8 +14,8 @@ import {
   torznabTransferPhase,
   type TorznabImportRowState,
 } from "../lib/torznab-import-status";
+import ReleaseIndexerIcon from "./ReleaseIndexerIcon.vue";
 import SearchResultTag from "./SearchResultTag.vue";
-import SearchSourceIcons from "./SearchSourceIcons.vue";
 
 const props = defineProps<{
   release: ReleaseResult;
@@ -37,7 +37,7 @@ const placeholderIcon = computed(() => {
   return icons.album;
 });
 const metadata = computed(() => {
-  const parts = [props.release.sourceName];
+  const parts: string[] = [];
   if (props.release.seeders !== null) {
     parts.push(t("torznab.seeders", { count: props.release.seeders }));
   }
@@ -79,6 +79,9 @@ const statusLabel = computed(() => {
 });
 const detail = computed(() =>
   [metadata.value, statusLabel.value].filter(Boolean).join(" · "),
+);
+const sourceLabel = computed(() =>
+  t("page.search.sourceProvided", { source: props.release.sourceName }),
 );
 const incomplete = computed(
   () =>
@@ -178,12 +181,21 @@ const progressPercent = computed(() =>
         class="w-full text-xs"
         :class="failed ? 'text-destructive' : 'text-muted-foreground'"
       >
-        {{ detail }}
+        <span class="inline-flex items-center gap-1 align-middle">
+          <span
+            role="img"
+            :aria-label="sourceLabel"
+            :title="sourceLabel"
+            class="inline-flex items-center justify-center"
+          >
+            <ReleaseIndexerIcon
+              :url="release.faviconUrl"
+              :fallback-label="release.sourceName"
+            />
+          </span>
+          <span v-if="detail" class="whitespace-pre"> · {{ detail }}</span>
+        </span>
       </ScrollingText>
-    </div>
-
-    <div class="ml-auto flex shrink-0 items-center gap-2">
-      <SearchSourceIcons :source-kinds="['torznab']" />
     </div>
   </article>
 </template>

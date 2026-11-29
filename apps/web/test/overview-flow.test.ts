@@ -64,6 +64,7 @@ const indexers: OverviewReleaseIndexerResponse[] = [
     kind: "torznab",
     name: "Private Tracker",
     address: "indexer.local:9117",
+    faviconUrl: "https://indexer.local:9117/favicon.ico",
     downloadClientId: "downloads",
     status: "unknown",
   },
@@ -294,6 +295,10 @@ test("release indexers link to their configured download client", () => {
     (node) => node.id === "release-indexer-tracker",
   );
   assert.equal(releaseIndexer?.data.view, "release-indexer");
+  assert.equal(
+    releaseIndexer?.data.faviconUrl,
+    "https://indexer.local:9117/favicon.ico",
+  );
   assert.equal(releaseIndexer?.data.fileCount, null);
   const downloadClient = nodes.find(
     (node) => node.id === "download-client-downloads",

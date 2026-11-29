@@ -79,6 +79,19 @@ test("result tabs create history entries without dropping search state", () => {
   );
 });
 
+test("unavailable track search opens Discover with its title", () => {
+  assert.deepEqual(
+    buildSearchHistoryLocation({ tab: "external" }, "Ghost Track"),
+    {
+      path: "/search",
+      query: {
+        tab: "external",
+        [SEARCH_QUERY_PARAM]: "Ghost Track",
+      },
+    },
+  );
+});
+
 test("completed searches create URL-backed browser history entries", async () => {
   const layout = await readFile(
     new URL("../app/layouts/default.vue", import.meta.url),

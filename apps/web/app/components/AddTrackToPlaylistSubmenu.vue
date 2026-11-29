@@ -11,7 +11,6 @@ import {
 } from "@peridot/ui/components/ui/context-menu";
 import { Input } from "@peridot/ui/components/ui/input";
 import { ScrollingText } from "@peridot/ui/components/ui/scrolling-text";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
 import { injectContextMenuRootContext } from "reka-ui";
 import { computed, nextTick, ref } from "vue";
 import {
@@ -21,6 +20,7 @@ import {
 import { icons } from "../lib/icons";
 import { filterAddablePlaylists } from "../lib/playlists";
 import { notifyPlaylistTrackAdded } from "../lib/toasts";
+import ListSkeleton from "./ListSkeleton.vue";
 import PlaylistNameDialog from "./PlaylistNameDialog.vue";
 
 const props = defineProps<{
@@ -155,14 +155,14 @@ async function createAndAdd(name: string) {
       >
         {{ actionError }}
       </p>
-      <div
+      <ListSkeleton
         v-if="(loading || loadingAll) && !manualPlaylists.length"
-        role="status"
-        class="flex items-center gap-2 p-3 text-sm text-muted-foreground"
-      >
-        <PeridotSpinner :label="t('page.playlists.loading')" class="size-4" />
-        {{ t("page.playlists.loading") }}
-      </div>
+        :label="t('page.playlists.loading')"
+        :rows="3"
+        compact
+        variant="plain"
+        :actions="false"
+      />
       <p
         v-else-if="displayError && !manualPlaylists.length"
         role="alert"

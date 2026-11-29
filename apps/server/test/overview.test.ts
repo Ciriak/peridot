@@ -241,6 +241,7 @@ test("overview includes sanitized release indexers", async () => {
       kind: "torznab",
       name: "Private Tracker",
       address: "indexer.local:9117",
+      faviconUrl: "http://indexer.local:9117/favicon.ico",
       downloadClientId: client.id,
       status: "unknown",
     });

@@ -12,11 +12,13 @@ import {
 import { albumRoute, artistRoute, trackAlbumTitleRoute } from "../lib/library";
 import { icons } from "../lib/icons";
 import FadeInImage from "./FadeInImage.vue";
+import PlaylistCover from "./PlaylistCover.vue";
 import TrackArtistLinks from "./TrackArtistLinks.vue";
 
 const props = defineProps<{
   item: ResolvedQuickPickItem;
   coverUrl: string | null;
+  playlistCoverUrls: readonly string[];
   activeItem: boolean;
   playing: boolean;
   playLabel: string;
@@ -32,22 +34,30 @@ const {
   fromCache: coverFromCache,
 } = useCachedArtwork(() => props.coverUrl);
 const title = computed(() =>
-  props.item.kind === "media" ? props.item.media.title : props.item.album.title,
+  props.item.kind === "media"
+    ? props.item.media.title
+    : props.item.kind === "album"
+      ? props.item.album.title
+      : props.item.playlist.name,
 );
 const artistNames = computed(() => quickPickArtistNames(props.item));
 const typeIcon = computed(() =>
-  props.item.kind === "media" ? icons.music : icons.album,
+  props.item.kind === "media"
+    ? icons.music
+    : props.item.kind === "album"
+      ? icons.album
+      : icons.playlist,
 );
 const titleRoute = computed(() =>
   props.item.kind === "media"
     ? (trackAlbumTitleRoute(props.item.media) ??
       artistRoute({ name: props.item.media.artist }))
-    : albumRoute(props.item.album),
+    : props.item.kind === "album"
+      ? albumRoute(props.item.album)
+      : `/playlists/${props.item.playlist.id}`,
 );
 const unavailableTitle = computed(() =>
-  props.item.kind === "media" && !props.playable
-    ? t("trackTable.unavailableTitle")
-    : undefined,
+  !props.playable ? t("trackTable.unavailableTitle") : undefined,
 );
 </script>
 
@@ -64,18 +74,26 @@ const unavailableTitle = computed(() =>
       :disabled="!playable"
       @click="emit('play')"
     >
-      <Icon
-        :icon="props.item.kind === 'album' ? icons.album : icons.music"
-        aria-hidden="true"
-        class="size-5 text-muted-foreground"
+      <PlaylistCover
+        v-if="item.kind === 'playlist'"
+        :cover-urls="playlistCoverUrls"
+        :kind="item.playlist.kind"
+        compact
       />
-      <FadeInImage
-        v-if="cachedCoverUrl && !coverFailed"
-        :src="cachedCoverUrl"
-        :fade-in="!coverFromCache"
-        class="absolute inset-0"
-        @error="coverFailed = true"
-      />
+      <template v-else>
+        <Icon
+          :icon="item.kind === 'album' ? icons.album : icons.music"
+          aria-hidden="true"
+          class="size-5 text-muted-foreground"
+        />
+        <FadeInImage
+          v-if="cachedCoverUrl && !coverFailed"
+          :src="cachedCoverUrl"
+          :fade-in="!coverFromCache"
+          class="absolute inset-0"
+          @error="coverFailed = true"
+        />
+      </template>
       <span
         aria-hidden="true"
         class="absolute inset-0 flex items-center justify-center bg-background/70 opacity-0 transition-opacity group-hover/quick-pick:opacity-100 group-focus-within/quick-pick:opacity-100"
@@ -99,13 +117,33 @@ const unavailableTitle = computed(() =>
         />
         <ScrollingText
           class="min-w-0 flex-1 text-xs font-medium"
-          :class="!playable && 'opacity-60'"
+          :class="!playable && 'opacity-50'"
           :title="unavailableTitle"
         >
           {{ title }}
         </ScrollingText>
       </NuxtLink>
       <ScrollingText
+        v-if="item.kind === 'playlist'"
+        class="w-full text-xs text-muted-foreground"
+        :title="
+          t(
+            'count.track',
+            { count: item.playlist.trackCount },
+            item.playlist.trackCount,
+          )
+        "
+      >
+        {{
+          t(
+            "count.track",
+            { count: item.playlist.trackCount },
+            item.playlist.trackCount,
+          )
+        }}
+      </ScrollingText>
+      <ScrollingText
+        v-else
         class="w-full text-xs text-muted-foreground"
         :title="artistNames.join(', ')"
       >

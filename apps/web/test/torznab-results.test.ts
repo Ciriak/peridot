@@ -46,10 +46,16 @@ test("query changes automatically trigger external search without a manual actio
 });
 
 test("external rows mirror library rows with placeholder art and a download action", async () => {
-  const row = await readFile(
-    new URL("../app/components/ReleaseResultRow.vue", import.meta.url),
-    "utf8",
-  );
+  const [row, icon] = await Promise.all([
+    readFile(
+      new URL("../app/components/ReleaseResultRow.vue", import.meta.url),
+      "utf8",
+    ),
+    readFile(
+      new URL("../app/components/ReleaseIndexerIcon.vue", import.meta.url),
+      "utf8",
+    ),
+  ]);
 
   assert.match(
     row,
@@ -79,7 +85,27 @@ test("external rows mirror library rows with placeholder art and a download acti
   assert.match(row, /resultType\.value === "podcast"\) return icons\.podcast/);
   assert.match(row, /resultType\.value === "music"\) return icons\.music/);
   assert.match(row, /return icons\.album/);
-  assert.match(row, /<SearchSourceIcons :source-kinds="\['torznab'\]" \/>/);
+  assert.doesNotMatch(row, /const parts = \[props\.release\.sourceName\]/);
+  assert.match(row, /<ReleaseIndexerIcon/);
+  assert.match(row, /:url="release\.faviconUrl"/);
+  assert.match(row, /:fallback-label="release\.sourceName"/);
+  assert.match(row, /t\("page\.search\.sourceProvided"/);
+  assert.match(
+    row,
+    /<ScrollingText[\s\S]*<ReleaseIndexerIcon[\s\S]*<span v-if="detail"/,
+    "The source indicator leads the metadata line",
+  );
+  assert.doesNotMatch(
+    row,
+    /class="ml-auto flex shrink-0 items-center gap-2"[\s\S]*ReleaseIndexerIcon/,
+    "The source indicator is not repeated on the right side",
+  );
+  assert.match(icon, /<img/);
+  assert.match(icon, /referrerpolicy="no-referrer"/);
+  assert.match(icon, /@error="failed = true"/);
+  assert.match(icon, /v-if="fallbackLabel && !loaded"/);
+  assert.match(icon, /\{\{ fallbackLabel \}\}/);
+  assert.match(icon, /:icon="icons\.globe"/);
   assert.match(row, /:aria-label="actionLabel"/);
   assert.match(row, /:title="actionLabel"/);
   assert.match(row, /v-else[\s\S]*:icon="icons\.download"/);

@@ -2,9 +2,9 @@
 import { useI18n } from "#imports";
 import type { ReleaseResult } from "@peridot/contracts";
 import { Button } from "@peridot/ui/components/ui/button";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
 import { computed } from "vue";
 import type { TorznabImportRowState } from "../lib/torznab-import-status";
+import ListSkeleton from "./ListSkeleton.vue";
 import ReleaseResultRow from "./ReleaseResultRow.vue";
 
 const props = defineProps<{
@@ -45,14 +45,11 @@ function importStateFor(release: ReleaseResult): TorznabImportRowState | null {
 
 <template>
   <div class="space-y-3">
-    <p
-      v-if="loading"
-      role="status"
-      class="flex items-center gap-3 rounded-lg border p-6 text-sm text-muted-foreground"
-    >
-      <PeridotSpinner :label="t('torznab.loading')" />
-      {{ t("torznab.loading") }}
-    </p>
+    <ListSkeleton
+      v-if="loading && !releases.length"
+      :label="t('torznab.loading')"
+      :rows="4"
+    />
     <p v-if="searchError" role="alert" class="rounded-lg border p-6 text-sm">
       {{ searchError }}
     </p>

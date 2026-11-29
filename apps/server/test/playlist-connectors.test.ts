@@ -138,12 +138,11 @@ test("playlist account links stay private and synchronize idempotently", async (
       (entry) => entry.media?.id === matchedMedia.id,
     );
     assert.ok(matched);
-    assert.equal(
-      firstSync.playlist.entries.find(
-        (entry) => entry.external?.externalTrackId === "remote-two",
-      )?.media,
-      null,
+    const unmatched = firstSync.playlist.entries.find(
+      (entry) => entry.external?.externalTrackId === "remote-two",
     );
+    assert.equal(unmatched?.title, "Unmatched track");
+    assert.equal(unmatched?.media?.available, false);
 
     const secondSync = await context.app.inject({
       method: "POST",

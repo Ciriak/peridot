@@ -33,6 +33,7 @@ import {
   createPlaybackToken,
   isAuthenticationRedirectError,
   isPeridotNetworkError,
+  recordPlaylistPlay,
   recordTrackPlay,
   resolveTracks,
   trackAudioUrl,
@@ -75,6 +76,7 @@ export type PlaybackCollectionKind =
 export interface PlaybackCollectionTarget {
   kind: PlaybackCollectionKind;
   id: string;
+  recordActivity?: boolean;
 }
 
 export type CollectionPlaybackResult =
@@ -749,6 +751,24 @@ export function useLibraryPlayer(options: { audio?: boolean } = {}) {
     play(track, true);
   }
 
+  function recordPlaylistPlayStart(target: PlaybackCollectionTarget | null) {
+    if (
+      target?.kind !== "playlist" ||
+      target.recordActivity === false ||
+      serverStatus.value === "lost"
+    ) {
+      return;
+    }
+    const serverAddress = address.value;
+    const sessionToken = token.value;
+    if (!serverAddress || !sessionToken) return;
+    void recordPlaylistPlay(serverAddress, sessionToken, target.id)
+      .then(() => {
+        playHistoryVersion.value += 1;
+      })
+      .catch(() => undefined);
+  }
+
   function playCollection(
     tracks: readonly PlayerTrack[],
     startTrackId: string = tracks[0] ? mediaIdFor(tracks[0]) : "",
@@ -788,6 +808,7 @@ export function useLibraryPlayer(options: { audio?: boolean } = {}) {
     playbackRequest.value++;
     playing.value = true;
     syncAndroidPlaybackIntent();
+    recordPlaylistPlayStart(target);
   }
 
   async function toggleCollectionPlayback(
