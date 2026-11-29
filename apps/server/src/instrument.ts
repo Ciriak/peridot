@@ -7,6 +7,7 @@ if (options) {
   Sentry.init({
     ...options,
     integrations: [
+      Sentry.fastifyIntegration(),
       Sentry.pinoIntegration({
         log: { levels: ["error", "fatal"] },
       }),

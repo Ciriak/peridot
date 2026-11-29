@@ -42,8 +42,10 @@ Node 24 releases remain unsupported until they are upgraded past the fix.
 
 Peridot uses separate `peridot-web` and `peridot-server` Sentry projects. The
 browser SDK includes errors, tracing, masked Session Replay, and warning/error
-console logs. The Fastify server includes errors, request tracing, and
-error/fatal Pino logs. User identity, cookies, headers, request bodies, query
+console logs. The Fastify server includes exception instrumentation, explicit
+handled-5xx issue reporting, request context, and error/fatal Pino logs. Handled
+5xx issues are fingerprinted by method, route, and status so recurring failures
+group predictably. User identity, cookies, headers, request bodies, query
 parameters, database values, and stack-frame variables are excluded from
 automatic collection.
 

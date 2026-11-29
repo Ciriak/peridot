@@ -59,6 +59,7 @@ import {
   TaskService,
 } from "./tasks.js";
 import { captureBackgroundError, flushSentry } from "./failure-reporting.js";
+import { createHttpErrorReporter } from "./http-error-reporting.js";
 import { ensureServerSettings } from "./server-settings.js";
 import { SourceRefreshScheduler } from "./source-refresh-scheduler.js";
 import { ensureDefaultSource } from "./sources.js";
@@ -305,6 +306,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
           },
     logController: new LogController({ disableRequestLogging: true }),
   });
+  const httpErrorReporter = createHttpErrorReporter();
   await registerOpenApi(app);
   let backfillImmediate: ReturnType<typeof setImmediate> | undefined;
   app.addHook("onListen", async () => {
@@ -319,11 +321,16 @@ export async function buildApp(options: BuildAppOptions = {}) {
   await app.register(websocket, {
     options: { maxPayload: 16 * 1024 },
   });
+  app.addHook("onError", async (request) => {
+    httpErrorReporter.observeError(request);
+  });
   app.addHook("onResponse", async (request, reply) => {
+    const loggedUrl = redactRealtimeTicket(redactPlaybackToken(request.url));
+    const requestPath = loggedUrl.split("?", 1)[0] || "/";
     const details = {
       req: {
         method: request.method,
-        url: redactRealtimeTicket(redactPlaybackToken(request.url)),
+        url: loggedUrl,
       },
       res: reply,
       responseTime: reply.elapsedTime,
@@ -333,6 +340,14 @@ export async function buildApp(options: BuildAppOptions = {}) {
     } else {
       request.log.debug(details, "request completed");
     }
+    httpErrorReporter.reportResponse(request, {
+      method: request.method,
+      path: requestPath,
+      route: request.routeOptions.url || "unmatched",
+      statusCode: reply.statusCode,
+      requestId: request.id,
+      responseTimeMs: reply.elapsedTime,
+    });
   });
   await app.register(cors, {
     origin: config.webOrigins,

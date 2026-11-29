@@ -38,9 +38,10 @@ initialization:
   source maps. Do not expose it to application runtime code or commit it.
 
 The GitHub Actions workflow reads `NUXT_PUBLIC_SENTRY_DSN` and
-`SENTRY_AUTH_TOKEN` from repository secrets on pushes. The server `SENTRY_DSN`
-is stored as a repository secret for deployment automation and must be passed
-to the running container by that environment.
+`SENTRY_AUTH_TOKEN` from repository secrets on pushes. It also verifies that the
+runtime `SENTRY_DSN` repository secret is configured before publishing server
+images. The server DSN remains runtime-only and must be passed to the running
+container by the deployment environment; it is not embedded in the image.
 
 The migration entrypoint initializes Sentry before database access. Fatal
 database migration, runtime configuration, and server startup failures are
@@ -49,8 +50,9 @@ to two seconds before the process exits. The same failures are appended as
 structured JSON records to `peridot.log` beside `DATABASE_URL`; this preserves
 the error chain and stack even when Sentry is disabled.
 
+Thrown Fastify errors and handled HTTP 5xx responses create Sentry issues.
 Terminal background task failures are also sent as handled Sentry issues. Only
-error and fatal Pino logs are forwarded to Sentry; warning-level logs remain
+error and fatal Pino logs are forwarded to Sentry Logs; warning-level logs remain
 local because they can contain owner-visible one-time recovery tokens. Fastify
 logs redact authorization, cookie, password, API key, credential, and token
 fields. Administrator log entries include the error type, message, code,
