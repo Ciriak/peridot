@@ -17,6 +17,7 @@ import {
 
 const LONG_HEADER =
   "Track URI,Track Name,Artist Name(s),Album Name,Track Duration (ms),ISRC";
+const ADDED_HEADER = `${LONG_HEADER},Added At`;
 const SHORT_HEADER =
   "Track URI,ISRC,Track Name,Album Name,Artist Name(s),Duration (ms)";
 
@@ -302,11 +303,11 @@ test("Spotify playlist like sync adds current and future entries, and individual
         recordingIdentityKeys: JSON.stringify(["isrc:us-sync-26-00001"]),
       },
     });
-    const header = LONG_HEADER;
+    const header = ADDED_HEADER;
     const firstCsv = [
       header,
-      `${spotifyId("K")},Synced local track,Local Artist,Local Album,63000,US-SYNC-26-00001`,
-      `${spotifyId("L")},Unmatched favorite,Other Artist,Other Album,64000,`,
+      `${spotifyId("K")},Synced local track,Local Artist,Local Album,63000,US-SYNC-26-00001,2024-01-01T10:00:00Z`,
+      `${spotifyId("L")},Unmatched favorite,Other Artist,Other Album,64000,,2024-01-03T10:00:00Z`,
     ].join("\n");
     const imported = await uploadCsv(context, "Sync_Favorites.csv", firstCsv);
     assert.equal(imported.statusCode, 200, imported.body);
@@ -333,12 +334,28 @@ test("Spotify playlist like sync adds current and future entries, and individual
     });
     assert.equal(initialLikes.statusCode, 200, initialLikes.body);
     assert.equal(initialLikes.json<LikeListResponse>().media.length, 2);
+    const initiallyLikedPlaylist = await context.app.inject({
+      method: "GET",
+      url: "/api/playlists/liked",
+      headers: context.authorization,
+    });
+    assert.equal(
+      initiallyLikedPlaylist.statusCode,
+      200,
+      initiallyLikedPlaylist.body,
+    );
+    assert.deepEqual(
+      initiallyLikedPlaylist
+        .json<PlaylistDetailResponse>()
+        .entries.map((entry) => entry.title),
+      ["Unmatched favorite", "Synced local track"],
+    );
 
     const secondCsv = [
       header,
-      `${spotifyId("K")},Synced local track,Local Artist,Local Album,63000,US-SYNC-26-00001`,
-      `${spotifyId("L")},Unmatched favorite,Other Artist,Other Album,64000,`,
-      `${spotifyId("M")},New synced entry,New Artist,New Album,65000,`,
+      `${spotifyId("K")},Synced local track,Local Artist,Local Album,63000,US-SYNC-26-00001,2024-01-05T10:00:00Z`,
+      `${spotifyId("L")},Unmatched favorite,Other Artist,Other Album,64000,,2024-01-03T10:00:00Z`,
+      `${spotifyId("M")},New synced entry,New Artist,New Album,65000,,2024-01-04T10:00:00Z`,
     ].join("\n");
     const updated = await uploadCsv(context, "Sync_Favorites.csv", secondCsv);
     assert.equal(updated.statusCode, 200, updated.body);
@@ -354,12 +371,10 @@ test("Spotify playlist like sync adds current and future entries, and individual
     });
     assert.equal(likedPlaylist.statusCode, 200, likedPlaylist.body);
     assert.deepEqual(
-      new Set(
-        likedPlaylist
-          .json<PlaylistDetailResponse>()
-          .entries.map((entry) => entry.title),
-      ),
-      new Set(["Synced local track", "Unmatched favorite", "New synced entry"]),
+      likedPlaylist
+        .json<PlaylistDetailResponse>()
+        .entries.map((entry) => entry.title),
+      ["Synced local track", "New synced entry", "Unmatched favorite"],
     );
 
     const disabled = await context.app.inject({
@@ -371,10 +386,10 @@ test("Spotify playlist like sync adds current and future entries, and individual
     assert.equal(disabled.statusCode, 200, disabled.body);
     const thirdCsv = [
       header,
-      `${spotifyId("K")},Synced local track,Local Artist,Local Album,63000,US-SYNC-26-00001`,
-      `${spotifyId("L")},Unmatched favorite,Other Artist,Other Album,64000,`,
-      `${spotifyId("M")},New synced entry,New Artist,New Album,65000,`,
-      `${spotifyId("N")},Not synced later,Later Artist,Later Album,66000,`,
+      `${spotifyId("K")},Synced local track,Local Artist,Local Album,63000,US-SYNC-26-00001,2024-01-01T10:00:00Z`,
+      `${spotifyId("L")},Unmatched favorite,Other Artist,Other Album,64000,,2024-01-03T10:00:00Z`,
+      `${spotifyId("M")},New synced entry,New Artist,New Album,65000,,2024-01-02T10:00:00Z`,
+      `${spotifyId("N")},Not synced later,Later Artist,Later Album,66000,,2024-01-04T10:00:00Z`,
     ].join("\n");
     const afterDisable = await uploadCsv(
       context,

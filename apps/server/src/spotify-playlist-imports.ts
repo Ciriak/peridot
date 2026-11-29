@@ -45,6 +45,7 @@ interface ParsedTrack {
   album: string | null;
   durationMs: number | null;
   isrc: string | null;
+  addedAt: Date | null;
 }
 
 interface ParsedPlaylist {
@@ -135,6 +136,12 @@ function isrcCell(value: string): string | null {
   return isrc && isrc.length <= 32 ? isrc : null;
 }
 
+function addedAtCell(value: string): Date | null {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 function parseCsvPlaylist(file: CsvFile): ParsedPlaylist {
   let rows: string[][];
   try {
@@ -172,6 +179,7 @@ function parseCsvPlaylist(file: CsvFile): ParsedPlaylist {
     "duration_ms",
   );
   const isrcColumn = column("isrc");
+  const addedAtColumn = column("added at", "added_at");
   if (
     uriColumn === undefined ||
     titleColumn === undefined ||
@@ -209,6 +217,7 @@ function parseCsvPlaylist(file: CsvFile): ParsedPlaylist {
       album,
       durationMs: durationCell(row, durationColumn),
       isrc: isrcCell(textCell(row, isrcColumn)),
+      addedAt: addedAtCell(textCell(row, addedAtColumn)),
     });
     if (tracks.length > MAX_PLAYLIST_TRACKS) {
       throw new SpotifyImportError("spotify_import_too_large", 413);
@@ -491,7 +500,7 @@ async function addPlaylistMediaToLikes(
   const items = await transaction.orm.public.PlaylistItem.where({
     playlistId,
   }).all();
-  const mediaIds: string[] = [];
+  const addedAtByMediaId = new Map<string, Date | null>();
   for (const item of items) {
     let mediaId = item.mediaId;
     if (!mediaId && item.externalTrackId) {
@@ -509,19 +518,41 @@ async function addPlaylistMediaToLikes(
         mediaId,
       });
     }
-    if (mediaId) mediaIds.push(mediaId);
+    if (mediaId) {
+      const previousAddedAt = addedAtByMediaId.get(mediaId);
+      if (
+        !addedAtByMediaId.has(mediaId) ||
+        (item.addedAt &&
+          (!previousAddedAt ||
+            item.addedAt.getTime() > previousAddedAt.getTime()))
+      ) {
+        addedAtByMediaId.set(mediaId, item.addedAt);
+      }
+    }
   }
-  if (!mediaIds.length) return;
+  if (!addedAtByMediaId.size) return;
 
-  const uniqueMediaIds = [...new Set(mediaIds)];
+  const uniqueMediaIds = [...addedAtByMediaId.keys()];
   const existingLikes = await transaction.orm.public.MediaLike.where({ userId })
     .where((like) => like.mediaId.in(uniqueMediaIds))
     .select("mediaId")
     .all();
   const likedMediaIds = new Set(existingLikes.map((like) => like.mediaId));
   for (const mediaId of uniqueMediaIds) {
-    if (likedMediaIds.has(mediaId)) continue;
-    await transaction.orm.public.MediaLike.create({ userId, mediaId });
+    const addedAt = addedAtByMediaId.get(mediaId);
+    if (likedMediaIds.has(mediaId)) {
+      if (!addedAt) continue;
+      await transaction.orm.public.MediaLike.where({
+        userId,
+        mediaId,
+      }).update({ createdAt: addedAt });
+      continue;
+    }
+    await transaction.orm.public.MediaLike.create({
+      userId,
+      mediaId,
+      ...(addedAt ? { createdAt: addedAt } : {}),
+    });
   }
 }
 
@@ -850,6 +881,7 @@ export async function registerSpotifyPlaylistImportRoutes(
                   snapshotArtist: item.artist,
                   snapshotAlbum: item.album,
                   snapshotDuration: item.durationMs,
+                  addedAt: item.addedAt,
                 };
                 if (existingItem) {
                   await transaction.orm.public.PlaylistItem.where({

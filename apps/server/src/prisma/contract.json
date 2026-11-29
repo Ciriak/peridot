@@ -3560,6 +3560,16 @@
           },
           "PlaylistItem": {
             "fields": {
+              "addedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -3701,6 +3711,9 @@
             },
             "storage": {
               "fields": {
+                "addedAt": {
+                  "column": "addedAt"
+                },
                 "createdAt": {
                   "column": "createdAt"
                 },
@@ -7677,6 +7690,14 @@
             },
             "PlaylistItem": {
               "columns": {
+                "addedAt": {
+                  "codecId": "pg/timestamptz-date@1",
+                  "dataType": "pg/timestamptz",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "createdAt": {
                   "codecId": "pg/timestamptz-date@1",
                   "dataType": "pg/timestamptz",
@@ -8834,7 +8855,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "1404557946524ce1acd59774b354c1b6bca35ad599a7a4faca13fac90f07920e"
+    "storageHash": "8c5ec76d1c36ae23b8d856b041dcad1275e5aae668114bde15970541634d7b9e"
   },
   "execution": {
     "executionHash": "e9052cba7c74c90a2a85f381b55cfccbd390ee03c5b9be937d64c61d78b9296f",

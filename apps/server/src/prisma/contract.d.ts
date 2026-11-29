@@ -23,7 +23,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'1404557946524ce1acd59774b354c1b6bca35ad599a7a4faca13fac90f07920e'>;
+  StorageHashBase<'8c5ec76d1c36ae23b8d856b041dcad1275e5aae668114bde15970541634d7b9e'>;
 export type ExecutionHash =
   ExecutionHashBase<'e9052cba7c74c90a2a85f381b55cfccbd390ee03c5b9be937d64c61d78b9296f'>;
 export type ProfileHash =
@@ -668,6 +668,7 @@ export namespace Models {
     readonly [RelationKeys]?: 'links' | 'user';
   };
   export type public_PlaylistItem = {
+    addedAt: FieldOutputTypes['public']['PlaylistItem']['addedAt'];
     createdAt: FieldOutputTypes['public']['PlaylistItem']['createdAt'];
     externalProvider: FieldOutputTypes['public']['PlaylistItem']['externalProvider'];
     externalTrackId: FieldOutputTypes['public']['PlaylistItem']['externalTrackId'];
@@ -3362,6 +3363,13 @@ type ContractBase = Omit<
             };
             readonly PlaylistItem: {
               columns: {
+                readonly addedAt: {
+                  readonly dataType: 'pg/timestamptz';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
                 readonly createdAt: {
                   readonly dataType: 'pg/timestamptz';
                   readonly codecId: 'pg/timestamptz-date@1';
@@ -6511,6 +6519,14 @@ type ContractBase = Omit<
           };
           readonly PlaylistItem: {
             readonly fields: {
+              readonly addedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamptz-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -6606,6 +6622,7 @@ type ContractBase = Omit<
               readonly table: 'PlaylistItem';
               readonly namespaceId: 'public';
               readonly fields: {
+                readonly addedAt: { readonly column: 'addedAt' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly externalProvider: { readonly column: 'externalProvider' };
                 readonly externalTrackId: { readonly column: 'externalTrackId' };

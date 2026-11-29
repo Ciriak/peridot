@@ -286,6 +286,10 @@ and `DELETE` without a playlist removes the complete import. Uploads are capped
 at 10 MiB, 50 MiB uncompressed, 200 CSV files, 25,000 tracks total, and 10,000
 tracks per playlist. The server parses the files, matches local tracks by ISRC or
 conservative title, artist, and duration criteria, and never contacts Spotify.
+The optional `Added At` column is retained on each imported item. New likes
+created by sync use that value as their like time so Liked tracks follows the
+playlist's addition order; missing or invalid values use the sync time, and
+existing likes are updated when a valid value is available.
 
 Media catalog routes use `/api/media`, `/api/media/:id`,
 `POST /api/media/resolve`, and `/api/media/:id/audio`. Likes and play history

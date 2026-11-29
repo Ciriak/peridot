@@ -1,5 +1,47 @@
 # Peridot handoff
 
+## Spotify like sync follows Added At
+
+Spotify exports now retain the optional `Added At` value on each imported
+playlist item. When sync creates a like, `MediaLike.createdAt` uses that value,
+so the existing newest-like-first ordering in Liked tracks follows the imported
+playlist's addition order. Later syncs also update existing likes to valid Added
+At values. Missing or invalid values fall back to sync time for new likes and
+leave existing timestamps unchanged.
+
+Verification:
+
+- Focused Spotify server suite (6 passing, including import-order regression)
+- Full server suite (260 of 266 passing); the six unrelated media tests that hit
+  temporary PostgreSQL connection errors all passed when rerun (7 passing)
+- `pnpm --filter @peridot/server typecheck`
+- `pnpm --filter @peridot/server db:validate` (2-migration graph current)
+- `pnpm format:check`
+- `pnpm lint`
+- `pnpm --filter @peridot/server build`
+- The additive `PlaylistItem.addedAt` migration was applied to a PostgreSQL 17
+  verification database and the `db` ref advanced.
+
+Known limits:
+
+- The pre-existing local PostgreSQL instance on port 5432 rejected the repository
+  default credentials, so migration verification used a temporary PostgreSQL 17
+  container instead.
+- The local Node 24.15.0 runtime is below the repository-supported minimum and
+  emits the existing engine warning.
+
+Uncommitted changes:
+
+- Optional Added At parsing and persistence, sync timestamp ordering, generated
+  Prisma contract artifacts, additive migration and snapshot, regression test,
+  decision, development notes, and this handoff.
+
+Next:
+
+- Re-import an Exportify export with Added At values, enable `Sync with my likes`,
+  and confirm new and previously synced likes appear in Added At order in Liked
+  tracks.
+
 ## PostgreSQL database target
 
 The server uses PostgreSQL 17 with Compose defaults `peridotdb`, `peridot`, and

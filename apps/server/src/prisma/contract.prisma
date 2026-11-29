@@ -94,6 +94,7 @@ model PlaylistItem {
   snapshotArtist   String
   snapshotAlbum    String?
   snapshotDuration Int?
+  addedAt           DateTime?
   playlist         Playlist   @relation(fields: [playlistId], references: [id], onDelete: Cascade)
   media            Media?     @relation(fields: [mediaId], references: [id], onDelete: SetNull)
   createdAt        DateTime   @default(now())

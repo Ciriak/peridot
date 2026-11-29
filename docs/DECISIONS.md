@@ -1,5 +1,18 @@
 # Peridot decisions
 
+## 2026-11-29: Spotify like sync uses exported Added At timestamps
+
+Imported Spotify playlist items retain their `Added At` value. When like sync
+creates a new `MediaLike`, that timestamp becomes the like time so Liked tracks
+uses its existing newest-like-first order to reflect Spotify's playlist addition
+order. If multiple Spotify entries map to one media item, the latest valid Added
+At value is used. Existing likes for playlist entries are updated to valid Added
+At values on later syncs so re-imports correct the order without removing and
+recreating likes.
+
+Missing or invalid Added At values fall back to the normal sync time for new
+likes. Existing likes remain unchanged when the export has no usable timestamp.
+
 ## 2026-11-29: PostgreSQL replaces SQLite for server state
 
 Server state uses Prisma 8 with PostgreSQL 17. Defaults are
