@@ -3,7 +3,6 @@ import { useHead, useI18n, useRoute, useRouter, useState } from "#imports";
 import type { AlbumSummaryResponse } from "@peridot/contracts";
 import { Badge } from "@peridot/ui/components/ui/badge";
 import { Button } from "@peridot/ui/components/ui/button";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
 import {
   Tabs,
   TabsContent,
@@ -15,8 +14,9 @@ import { watchDebounced } from "@vueuse/core";
 import { computed, onMounted, ref, watch } from "vue";
 import ArtistCard from "../components/ArtistCard.vue";
 import CatalogCard from "../components/CatalogCard.vue";
-import MediaCollectionCard from "../components/MediaCollectionCard.vue";
 import ExternalResults from "../components/ExternalResults.vue";
+import ListSkeleton from "../components/ListSkeleton.vue";
+import MediaCollectionCard from "../components/MediaCollectionCard.vue";
 import TrackTable from "../components/TrackTable.vue";
 import VirtualCardGrid from "../components/VirtualCardGrid.vue";
 import {
@@ -116,6 +116,9 @@ const recentAlbumsQuery = useQuery({
   meta: { persist: true },
 });
 const recentAlbums = computed(() => recentAlbumsQuery.data.value ?? []);
+const recentAlbumsLoading = computed(
+  () => recents.value.length > 0 && recentAlbumsQuery.isPending.value,
+);
 
 watchDebounced(
   query,
@@ -475,14 +478,11 @@ onMounted(() => {
       </section>
 
       <TabsContent value="library" class="mt-0 space-y-8">
-        <div
+        <ListSkeleton
           v-if="resultsLoading && searching && !hasResults"
-          role="status"
-          class="flex items-center gap-3 rounded-lg border p-6 text-sm text-muted-foreground"
-        >
-          <PeridotSpinner :label="t('page.search.loading')" />
-          {{ t("page.search.searching") }}
-        </div>
+          :label="t('page.search.loading')"
+          :rows="8"
+        />
         <div
           v-else-if="resultsError"
           role="alert"
@@ -513,8 +513,13 @@ onMounted(() => {
               }}
             </Badge>
           </div>
+          <ListSkeleton
+            v-if="recentAlbumsLoading"
+            :label="t('page.search.loading')"
+            :rows="3"
+          />
           <div
-            v-if="recentAlbums.length"
+            v-else-if="recentAlbums.length"
             role="list"
             class="divide-y overflow-hidden rounded-lg border"
           >

@@ -14,6 +14,7 @@ import {
   metadataProviderConnectorDefinition,
   pathLibrarySourceConnectorDefinition,
   qBittorrentConnectorDefinition,
+  spotifyExportConnectorDefinition,
   torznabConnectorDefinition,
   type ConnectorRuntimeDefinition,
 } from "./connectors.js";
@@ -204,6 +205,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
       ...(options.qbittorrentFetch ? { fetch: options.qbittorrentFetch } : {}),
     }),
     ...metadataRegistry.all().map(metadataProviderConnectorDefinition),
+    spotifyExportConnectorDefinition(),
     ...(options.connectors ?? []),
   ]);
   const playbackTokens = new PlaybackTokenService();
@@ -440,8 +442,14 @@ export async function buildApp(options: BuildAppOptions = {}) {
         playbackTokens,
         credentials,
         connectorRegistry,
+        (userId) => overview.invalidateUser(userId),
       );
-      await registerQuickPickRoutes(protectedApp, database, catalog);
+      await registerQuickPickRoutes(
+        protectedApp,
+        database,
+        catalog,
+        playbackTokens,
+      );
       await registerMediaMetadataRoutes(
         protectedApp,
         metadataEnrichment,

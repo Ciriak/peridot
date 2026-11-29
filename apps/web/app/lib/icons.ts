@@ -53,6 +53,7 @@ import discogs from "@iconify-icons/simple-icons/discogs";
 import musicbrainz from "@iconify-icons/simple-icons/musicbrainz";
 import jellyfin from "@iconify-icons/simple-icons/jellyfin";
 import qbittorrent from "@iconify-icons/simple-icons/qbittorrent";
+import spotify from "@iconify-icons/simple-icons/spotify";
 
 // Import data directly: icons render during SSR and never require an icon API.
 export const icons = {
@@ -114,4 +115,5 @@ export const icons = {
   musicbrainz,
   jellyfin,
   qbittorrent,
+  spotify,
 };

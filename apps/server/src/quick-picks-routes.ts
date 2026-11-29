@@ -9,12 +9,16 @@ import type { Database } from "./database.js";
 import { canonicalMedia } from "./media-resolver.js";
 import { sendError } from "./http.js";
 import { message } from "./messages.js";
+import type { PlaybackTokenService } from "./playback-tokens.js";
+import { materializePlaylist, summaryFromDetail } from "./playlist-routes.js";
+import { hiddenPlaylistIds } from "./playlist-visibility.js";
 import { rankQuickPicks } from "./quick-picks.js";
 
 export async function registerQuickPickRoutes(
   app: FastifyInstance,
   database: Database,
   catalog: CatalogService,
+  playbackTokens: PlaybackTokenService,
 ) {
   app.post<{ Params: { id: string } }>(
     "/api/media/:id/plays",
@@ -44,11 +48,14 @@ export async function registerQuickPickRoutes(
   app.get(
     "/api/quick-picks",
     async (request): Promise<QuickPickListResponse> => {
-      const events = await database.orm.MediaPlayEvent.where({
-        userId: request.authenticatedUser!.id,
-      })
-        .include("media")
-        .all();
+      const userId = request.authenticatedUser!.id;
+      const [events, playlistEvents, hiddenPlaylistIdSet] = await Promise.all([
+        database.orm.MediaPlayEvent.where({ userId }).include("media").all(),
+        database.orm.PlaylistPlayEvent.where({ userId })
+          .include("playlist")
+          .all(),
+        hiddenPlaylistIds(database, userId),
+      ]);
       const eventTrackIds = [...new Set(events.map((event) => event.mediaId))];
       let projectionRows = eventTrackIds.length
         ? await database.orm.CatalogMedia.where((track) =>
@@ -82,14 +89,22 @@ export async function registerQuickPickRoutes(
           },
         };
       });
-      const ranked = rankQuickPicks(enrichedEvents, new Date());
+      const ranked = rankQuickPicks(
+        enrichedEvents,
+        new Date(),
+        undefined,
+        playlistEvents.filter(
+          (event) => !hiddenPlaylistIdSet.has(event.playlistId),
+        ),
+      );
       const mediaIds = ranked.flatMap((item) =>
         item.kind === "media" ? [item.mediaId] : [],
       );
       const tracks = new Map(
-        (
-          await catalog.resolveMedia(mediaIds, request.authenticatedUser!.id)
-        ).items.map((track) => [track.id, track]),
+        (await catalog.resolveMedia(mediaIds, userId)).items.map((track) => [
+          track.id,
+          track,
+        ]),
       );
       const albumTrackIds = new Map(
         enrichedEvents.flatMap((event) =>
@@ -98,6 +113,9 @@ export async function registerQuickPickRoutes(
             : [],
         ),
       );
+      const playlists = new Map(
+        playlistEvents.map((event) => [event.playlist.id, event.playlist]),
+      );
       const items: QuickPickItemResponse[] = [];
       for (const item of ranked) {
         if (item.kind === "media") {
@@ -105,12 +123,28 @@ export async function registerQuickPickRoutes(
           if (media) items.push({ ...item, media });
           continue;
         }
+        if (item.kind === "playlist") {
+          const playlist = playlists.get(item.playlistId);
+          if (!playlist) continue;
+          const detail = await materializePlaylist(
+            database,
+            playbackTokens,
+            userId,
+            playlist,
+          );
+          items.push({
+            ...item,
+            title: detail.name,
+            playlist: summaryFromDetail(detail),
+          });
+          continue;
+        }
         const { albumId } = item;
-        let album = await catalog.album(albumId, request.authenticatedUser!.id);
+        let album = await catalog.album(albumId, userId);
         const representativeTrackId = albumTrackIds.get(albumId);
         if (!album && representativeTrackId) {
           await catalog.reindexMedia(representativeTrackId, "source");
-          album = await catalog.album(albumId, request.authenticatedUser!.id);
+          album = await catalog.album(albumId, userId);
         }
         if (album) {
           items.push({

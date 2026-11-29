@@ -5,15 +5,18 @@ import type { ArtistSummaryResponse } from "@peridot/contracts";
 import { Badge } from "@peridot/ui/components/ui/badge";
 import { Button } from "@peridot/ui/components/ui/button";
 import { ScrollingText } from "@peridot/ui/components/ui/scrolling-text";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
+import { Skeleton } from "@peridot/ui/components/ui/skeleton";
 import { computed, onMounted, ref, watch } from "vue";
 import AlbumCardPlaceholder from "../../components/AlbumCardPlaceholder.vue";
 import ArtistArtwork from "../../components/ArtistArtwork.vue";
 import ArtistContextMenu from "../../components/ArtistContextMenu.vue";
 import ArtistLink from "../../components/ArtistLink.vue";
 import BackButton from "../../components/BackButton.vue";
+import CardGridSkeleton from "../../components/CardGridSkeleton.vue";
 import CatalogCard from "../../components/CatalogCard.vue";
+import DetailSkeleton from "../../components/DetailSkeleton.vue";
 import LikeButton from "../../components/LikeButton.vue";
+import ListSkeleton from "../../components/ListSkeleton.vue";
 import ScrolledHeader from "../../components/ScrolledHeader.vue";
 import TrackTable from "../../components/TrackTable.vue";
 import VirtualCardGrid from "../../components/VirtualCardGrid.vue";
@@ -34,6 +37,8 @@ import { icons } from "../../lib/icons";
 import {
   artistLikeKey,
   formatTrackDuration,
+  isPlaceholderArtist,
+  placeholderArtistSummary,
   trackArtistNames,
   type TrackSort,
 } from "../../lib/library";
@@ -62,7 +67,11 @@ const artistName = computed(() => {
   const value = route.params.artist;
   return String(Array.isArray(value) ? (value[0] ?? "") : (value ?? ""));
 });
+const placeholderRequested = computed(() => route.query.source === "spotify");
 const artist = ref<ArtistSummaryResponse | null>(null);
+const spotifyPlaceholder = computed(() =>
+  artist.value ? isPlaceholderArtist(artist.value) : false,
+);
 const offlinePlaybackError = ref("");
 const artistTarget = computed(() => ({
   kind: "artist" as const,
@@ -99,6 +108,7 @@ const artistError = computed(() => artistMatchesError.value ?? "");
 const trackSort = ref<TrackSort>({ field: "number", direction: "asc" });
 const {
   items: albums,
+  loading: albumsLoading,
   loadingMore: albumsLoadingMore,
   error: albumsError,
   hasMore: hasMoreAlbums,
@@ -181,20 +191,25 @@ watch([artistName, address, token], () => {
   loadArtist();
 });
 watch(
-  artistMatches,
-  (matches) => {
+  [artistMatches, artistMatchesLoading, artistName, placeholderRequested],
+  ([matches, matchesLoading, requestedName, requestedPlaceholder]) => {
     const nextArtist =
       matches.find(
         (candidate) =>
-          candidate.localName.toLowerCase() === artistName.value.toLowerCase(),
+          candidate.localName.toLowerCase() === requestedName.toLowerCase(),
       ) ??
       matches.find(
         (candidate) =>
-          candidate.name.toLowerCase() === artistName.value.toLowerCase(),
+          candidate.name.toLowerCase() === requestedName.toLowerCase(),
       ) ??
       null;
-    const changed = nextArtist?.id !== artist.value?.id;
-    artist.value = nextArtist;
+    const fallback =
+      !nextArtist && requestedPlaceholder && !matchesLoading
+        ? placeholderArtistSummary(requestedName)
+        : null;
+    const resolved = nextArtist ?? fallback;
+    const changed = resolved?.id !== artist.value?.id;
+    artist.value = resolved;
     if (nextArtist && changed) {
       void Promise.all([loadAlbums(), loadTracks()]);
     }
@@ -210,14 +225,11 @@ onMounted(() => {
 <template>
   <BackButton />
 
-  <div
+  <DetailSkeleton
     v-if="artistLoading"
-    role="status"
-    class="flex items-center gap-3 rounded-lg border p-6 text-sm text-muted-foreground"
-  >
-    <PeridotSpinner :label="t('page.artist.loading')" />
-    {{ t("page.artist.loading") }}…
-  </div>
+    :label="t('page.artist.loading')"
+    profile="circle"
+  />
   <div
     v-else-if="artistError"
     role="alert"
@@ -244,7 +256,7 @@ onMounted(() => {
       :pause-label="artistPauseLabel"
       @play="playWholeArtist"
     >
-      <ArtistContextMenu :artist="artist">
+      <ArtistContextMenu :artist="artist" :placeholder="spotifyPlaceholder">
         <section
           aria-labelledby="artist-heading"
           class="flex flex-col gap-6 rounded-lg border bg-card p-6 text-card-foreground sm:flex-row sm:items-end"
@@ -260,7 +272,7 @@ onMounted(() => {
               id="artist-heading"
               class="text-3xl font-semibold tracking-tight"
             >
-              <ArtistLink :artist="artist">
+              <ArtistLink :artist="artist" :placeholder="spotifyPlaceholder">
                 <ScrollingText class="w-full">{{ artist.name }}</ScrollingText>
               </ArtistLink>
             </h1>
@@ -269,7 +281,10 @@ onMounted(() => {
               class="text-sm text-muted-foreground"
             >
               <span>{{ t("page.artist.localNameLabel") }}:</span>
-              <ArtistLink :artist="artist.localName">
+              <ArtistLink
+                :artist="artist.localName"
+                :placeholder="spotifyPlaceholder"
+              >
                 <ScrollingText class="w-full">{{
                   artist.localName
                 }}</ScrollingText>
@@ -291,6 +306,7 @@ onMounted(() => {
                 }}
               </Button>
               <LikeButton
+                v-if="!spotifyPlaceholder"
                 :liked="
                   likedArtistKeys.includes(artistLikeKey(artist.localName)) ||
                   artist.liked
@@ -340,6 +356,19 @@ onMounted(() => {
       }}</Button>
     </div>
     <section
+      v-else-if="albumsLoading && !albums.length"
+      aria-labelledby="artist-albums-heading"
+      class="space-y-4"
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 id="artist-albums-heading" class="text-lg font-semibold">
+          {{ t("navigation.albums") }}
+        </h2>
+        <Skeleton class="h-5 w-10 rounded-full" />
+      </div>
+      <CardGridSkeleton :label="t('page.albums.loading')" :count="5" />
+    </section>
+    <section
       v-else-if="albums.length"
       aria-labelledby="artist-albums-heading"
       class="space-y-4"
@@ -383,7 +412,14 @@ onMounted(() => {
         </Badge>
       </div>
       <div
-        v-if="tracksError"
+        v-if="spotifyPlaceholder"
+        role="status"
+        class="rounded-lg border bg-card p-6 text-sm text-muted-foreground"
+      >
+        {{ t("page.artist.spotifyPlaceholder") }}
+      </div>
+      <div
+        v-else-if="tracksError"
         role="alert"
         class="space-y-3 rounded-lg border p-6 text-sm"
       >
@@ -392,17 +428,12 @@ onMounted(() => {
           t("common.tryAgain")
         }}</Button>
       </div>
-      <div
+      <ListSkeleton
         v-else-if="tracksLoading && !tracks.length"
-        role="status"
-        class="flex items-center gap-2 text-sm text-muted-foreground"
-      >
-        <PeridotSpinner
-          :label="t('components.tracks.loading')"
-          class="size-4"
-        />
-        {{ t("components.tracks.loading") }}
-      </div>
+        :label="t('components.tracks.loading')"
+        :rows="6"
+        :actions="false"
+      />
       <TrackTable
         v-else-if="tracks.length"
         :tracks="tracks"

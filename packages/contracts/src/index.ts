@@ -672,6 +672,34 @@ export interface PlaylistSyncResultResponse {
   playlist: PlaylistDetailResponse;
 }
 
+export interface SpotifyPlaylistImportPlaylistResponse {
+  playlistId: string;
+  title: string;
+  trackCount: number;
+  matchedTrackCount: number;
+  enabled: boolean;
+  syncWithLikes: boolean;
+  updatedAt: string;
+}
+
+export interface SpotifyPlaylistImportResponse {
+  importedAt: string | null;
+  playlists: SpotifyPlaylistImportPlaylistResponse[];
+}
+
+export interface SpotifyPlaylistImportResultResponse {
+  source: SpotifyPlaylistImportResponse;
+  addedPlaylistCount: number;
+  updatedPlaylistCount: number;
+  skippedTrackCount: number;
+  unmatchedTrackCount: number;
+}
+
+export interface UpdateSpotifyPlaylistImportRequest {
+  enabled?: boolean;
+  syncWithLikes?: boolean;
+}
+
 export type ArtistMetadataMatchMode = "automatic" | "manual";
 
 export interface ArtistMetadataProvenanceResponse {
@@ -723,6 +751,11 @@ export interface RecordMediaPlayResponse {
   playedAt: string;
 }
 
+export interface RecordPlaylistPlayResponse {
+  playlistId: string;
+  playedAt: string;
+}
+
 export interface QuickPickMediaResponse {
   kind: "media";
   key: string;
@@ -738,8 +771,16 @@ export interface QuickPickAlbumResponse {
   album: AlbumSummaryResponse;
 }
 
+export interface QuickPickPlaylistResponse {
+  kind: "playlist";
+  key: string;
+  title: string;
+  playlistId: string;
+  playlist: PlaylistSummaryResponse;
+}
+
 export type QuickPickItemResponse =
-  QuickPickMediaResponse | QuickPickAlbumResponse;
+  QuickPickMediaResponse | QuickPickAlbumResponse | QuickPickPlaylistResponse;
 
 export interface QuickPickListResponse {
   items: QuickPickItemResponse[];
@@ -904,7 +945,8 @@ export type ConnectorRole =
   | "release-indexer"
   | "download-client"
   | "metadata-provider"
-  | "playlist-account";
+  | "playlist-account"
+  | "playlist-import";
 
 export interface ConnectorDescriptorResponse {
   kind: string;
@@ -997,6 +1039,7 @@ export interface OverviewReleaseIndexerResponse {
   kind: "torznab";
   name: string;
   address: string;
+  faviconUrl: string | null;
   downloadClientId: string | null;
   status: OverviewConnectionStatus;
 }
@@ -1092,6 +1135,7 @@ export interface ReleaseIndexerResponse {
   kind: "torznab";
   name: string | null;
   url: string;
+  faviconUrl: string | null;
   configuration: Record<string, string>;
   downloadClientId: string | null;
   lastSyncedAt: string | null;
@@ -1419,6 +1463,7 @@ export interface ReleaseResult {
   type: "release";
   indexerId: string;
   sourceName: string;
+  faviconUrl: string | null;
   canImport: boolean;
   id: string;
   title: string;

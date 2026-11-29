@@ -1,5 +1,122 @@
 # Peridot decisions
 
+## 2026-11-29: Spotify imports can sync with likes or be removed individually
+
+Each imported Spotify playlist has a three-dot action menu with a persistent
+`Sync with my likes` checkbox and a destructive `Delete` action. The sync flag is
+stored on `PlaylistLink`, so it survives re-imports and server restarts. Enabling
+it adds every current playlist entry's stable `Media` ID to the signed-in user's
+likes, including unavailable Spotify snapshot drafts, and later re-imports add
+new entries while the flag remains enabled.
+
+Turning sync off stops future additions but keeps existing likes. Deleting one
+imported playlist removes only that playlist and its link/items; track likes
+created through sync remain in Liked tracks. The full import removal action
+remains available at the Spotify source level. All mutations stay owner-scoped
+and use the same per-user import lock as uploads.
+
+`DELETE /api/playlist-imports/spotify/playlists/:playlistId` removes one imported
+playlist, while `PATCH` accepts `enabled` for visibility or `syncWithLikes` for
+the like sync flag. The Settings row keeps the existing visibility switch and
+moves these new per-playlist actions into its action menu.
+
+## 2026-11-29: Initial content loads use layout-shaped skeletons
+
+Route and panel initial loads use the shared motion-safe `Skeleton` primitive
+through card-grid, list, detail, table, and graph placeholder layouts. The
+placeholder shapes match the content being resolved, while loading labels remain
+available to assistive technology as status text instead of visible spinner
+copy. Cards and list rows keep their normal responsive layout and use shared
+theme tokens and standard Tailwind utilities.
+
+Spinners remain appropriate for explicit actions, pagination, background
+refresh, catalog indexing, and the full-application splash. Empty and error
+states retain their existing visible copy and recovery actions.
+
+## 2026-11-29: Release indexers use origin favicons with a globe fallback
+
+Release indexers use `<indexer-origin>/favicon.ico` in Settings, Discover
+results, and overview cards. The server derives a sanitized origin-only URL so
+feed paths, query parameters, and URL credentials are not sent to browser code.
+The browser requests the favicon directly with no referrer.
+
+Settings and overview cards keep the bundled Basil globe visible until the
+favicon loads and use that globe when the URL is unavailable, invalid, blocked,
+or returns an error. Discover results place the same indicator at the start of
+the metadata line, show the indexer name until the favicon loads, and retain
+that text label whenever the favicon is unavailable. There is no separate source
+indicator on the right side of a Discover row. Favicon discovery beyond the
+conventional root `favicon.ico` path is not attempted.
+
+## 2026-11-29: Playlist starts feed quick picks
+
+Starting a persisted playlist records an owner-scoped `PlaylistPlayEvent`.
+Quick-pick ranking applies the same seven-day decayed score to playlist starts
+that it already applies to track and album activity, so the selected playlist
+competes in the same eight-item mixed result rather than occupying a separate
+home section.
+
+Playlist quick picks use the shared catalog card and playlist context menu on
+Home and the existing compact tile in the sidebar. Their play control resolves
+the playlist through the normal playlist detail and offline availability path.
+Automatic Liked tracks and Recently added playlists keep their fixed Home
+entries and do not create events. Deleting a playlist cascades its playback
+events; playlist history never exposes another user's activity.
+
+## 2026-11-29: Unavailable playlist entries retain stable media actions
+
+External playlist references receive a stable zero-copy `Media` draft when they
+are imported, synchronized, added manually, or first read from an existing
+playlist. The draft uses the external snapshot metadata but remains unavailable
+and has no playable copy. Exact provider identity still replaces the draft with
+the real catalog track when a source-backed match appears.
+
+This gives every unavailable row the same track menu and identity used by
+likes, playlist membership, context menus, and automatic liked tracks.
+Unavailable media remains likable and addable to playlists; only actions that
+require audio, including playback, queueing, offline storage, and direct
+download, remain disabled.
+
+If a row has no stable media target at all, its fallback menu says “No playable
+file available.” Search opens Discover with the snapshot title. Unavailable
+track titles and artwork use the shared 50% opacity treatment.
+
+## 2026-11-29: Spotify exports are per-user playlist imports
+
+Spotify support is a file-import playlist source rather than a playable library
+source or a live Spotify API integration. Each signed-in user imports their own
+Exportify CSV or ZIP from Settings → Library. The card has one top-right import
+action that opens the browser file picker and imports the selected file
+immediately; there is no persistent chooser row.
+
+Imports reuse the existing playlist account, link, playlist, and item tables.
+The normalized CSV filename is the playlist identity and its stem with
+underscores replaced by spaces is the display title. A CSV updates one playlist;
+a ZIP updates every included CSV. Re-import replaces membership for included
+filenames, preserves existing playlist IDs and visibility, and keeps playlists
+omitted from a later upload.
+
+The server parses files without contacting Spotify or accepting credentials.
+Limits are 10 MiB per upload, 50 MiB uncompressed, 200 CSV files, 25,000 tracks
+total, and 10,000 tracks per playlist. Structural failures leave the previous
+import unchanged. Invalid and duplicate track rows are skipped and counted.
+Local matching uses ISRC first, then normalized title, artist credits, and
+duration within one second. Unmatched rows retain Spotify snapshots.
+
+Imported playlists are read-only. `PlaylistLink.enabled` controls visibility;
+disabled playlists are absent from playlist lists, search, Home, overview counts,
+direct detail routes, and Android Auto while remaining visible in Library
+settings. Playlist detail shows the Spotify mark beside “Imported playlist” and
+an “Imported from Spotify” tooltip on hover or keyboard focus. Semicolon-delimited
+unmatched artist credits are split into separate artist references. Removing
+the import deletes its linked playlists.
+
+Unmatched Spotify artist and album links carry a `source=spotify` route marker.
+Their pages synthesize an available zero-track placeholder until an exact local
+catalog entry exists, then automatically use that entry. The marker keeps this
+behavior separate from genuinely removed library entities, which continue to
+render their unavailable state.
+
 ## 2026-11-29: SQLite corruption fails closed and shutdown checkpoints the WAL
 
 Production opens SQLite with explicit WAL, full synchronous commits, full-sync
@@ -1150,6 +1267,9 @@ row so their matching catalog menus remain authoritative.
 Playlist entries without a resolved local track remain plain rows because there
 is no track menu target. The shared row wrapper keeps table and playlist
 behavior consistent without changing unmatched-entry rendering.
+
+This was superseded on 2026-11-29: unresolved playlist entries now retain the
+shared track menu with catalog-only actions disabled.
 
 ## 2026-11-20: Task progress stays out of application headers
 

@@ -58,9 +58,12 @@ import type {
   ResolveMediaResponse,
   PlaybackTokenResponse,
   RecordMediaPlayResponse,
+  RecordPlaylistPlayResponse,
   ResetMetadataResponse,
   RestartServerResponse,
   ServerSettingsResponse,
+  SpotifyPlaylistImportResponse,
+  SpotifyPlaylistImportResultResponse,
   LibrarySourceListResponse,
   TaskListResponse,
   TaskResponse,
@@ -187,7 +190,7 @@ async function requestJson<T>(
   let response: Response;
   try {
     const headers = new Headers(init?.headers);
-    if (init?.body != null) {
+    if (init?.body != null && !(init.body instanceof FormData)) {
       headers.set("Content-Type", "application/json");
     }
     response = await fetch(`${serverAddress}${path}`, {
@@ -1160,6 +1163,94 @@ export function listPlaylists(
   );
 }
 
+export function fetchSpotifyPlaylistImport(
+  serverAddress: string,
+  token: string,
+) {
+  return authenticatedRequestJson<SpotifyPlaylistImportResponse>(
+    serverAddress,
+    "/api/playlist-imports/spotify",
+    token,
+  );
+}
+
+export function importSpotifyPlaylists(
+  serverAddress: string,
+  token: string,
+  file: File,
+) {
+  const form = new FormData();
+  form.set("file", file, file.name);
+  return authenticatedRequestJson<SpotifyPlaylistImportResultResponse>(
+    serverAddress,
+    "/api/playlist-imports/spotify",
+    token,
+    {
+      method: "POST",
+      body: form,
+    },
+  );
+}
+
+export function updateSpotifyPlaylistVisibility(
+  serverAddress: string,
+  token: string,
+  playlistId: string,
+  enabled: boolean,
+) {
+  return authenticatedRequestJson<SpotifyPlaylistImportResponse>(
+    serverAddress,
+    `/api/playlist-imports/spotify/playlists/${encodeURIComponent(playlistId)}`,
+    token,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ enabled }),
+    },
+  );
+}
+
+export function updateSpotifyPlaylistLikeSync(
+  serverAddress: string,
+  token: string,
+  playlistId: string,
+  syncWithLikes: boolean,
+) {
+  return authenticatedRequestJson<SpotifyPlaylistImportResponse>(
+    serverAddress,
+    `/api/playlist-imports/spotify/playlists/${encodeURIComponent(playlistId)}`,
+    token,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ syncWithLikes }),
+    },
+  );
+}
+
+export function deleteSpotifyPlaylist(
+  serverAddress: string,
+  token: string,
+  playlistId: string,
+) {
+  return authenticatedRequestJson<SpotifyPlaylistImportResponse>(
+    serverAddress,
+    `/api/playlist-imports/spotify/playlists/${encodeURIComponent(playlistId)}`,
+    token,
+    { method: "DELETE" },
+  );
+}
+
+export function deleteSpotifyPlaylistImport(
+  serverAddress: string,
+  token: string,
+) {
+  return authenticatedRequestJson<void>(
+    serverAddress,
+    "/api/playlist-imports/spotify",
+    token,
+    { method: "DELETE" },
+  );
+}
+
 export function fetchPlaylist(
   serverAddress: string,
   token: string,
@@ -1317,6 +1408,19 @@ export function recordTrackPlay(
   return authenticatedRequestJson<RecordMediaPlayResponse>(
     serverAddress,
     `/api/media/${encodeURIComponent(mediaId)}/plays`,
+    token,
+    { method: "POST" },
+  );
+}
+
+export function recordPlaylistPlay(
+  serverAddress: string,
+  token: string,
+  playlistId: string,
+) {
+  return authenticatedRequestJson<RecordPlaylistPlayResponse>(
+    serverAddress,
+    `/api/playlists/${encodeURIComponent(playlistId)}/plays`,
     token,
     { method: "POST" },
   );

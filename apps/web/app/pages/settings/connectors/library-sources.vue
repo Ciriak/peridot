@@ -60,6 +60,7 @@ import {
 import { useTasks } from "../../../composables/use-tasks";
 import { useUser } from "../../../composables/use-user";
 import { useLocalizedMessage } from "../../../composables/use-localized-message";
+import ListSkeleton from "../../../components/ListSkeleton.vue";
 import { icons } from "../../../lib/icons";
 import {
   createSource,
@@ -668,9 +669,12 @@ onBeforeUnmount(() => {
       {{ pageError }}
     </p>
     <div class="rounded-lg border bg-card p-6 text-card-foreground">
-      <p v-if="loading" class="text-sm text-muted-foreground">
-        {{ t("settings.sources.loading") }}
-      </p>
+      <ListSkeleton
+        v-if="loading"
+        :label="t('settings.sources.loading')"
+        :rows="3"
+        variant="plain"
+      />
       <ul v-else-if="sources.length" ref="sourceList" class="space-y-2">
         <li
           v-for="source in sources"

@@ -49,6 +49,9 @@ export const queryKeys = {
   playlist(scope: PeridotQueryScope, playlistId: string) {
     return [...queryKeys.playlistsRoot(scope), { detail: playlistId }];
   },
+  spotifyPlaylistImport(scope: PeridotQueryScope) {
+    return [...peridotScopeKey(scope), "playlist-imports", "spotify"];
+  },
   quickPicks(scope: PeridotQueryScope) {
     return [...peridotScopeKey(scope), "quick-picks"];
   },

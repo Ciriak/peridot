@@ -420,7 +420,7 @@ test("liked tracks use generated artwork and a read-only automatic playlist surf
   assert.match(detail, /isAutomaticPlaylistKind\(playlist\.value\.kind\)/);
   assert.match(detail, /playlist\.value\?\.kind === "liked-tracks"/);
   assert.match(detail, /playlist\.value\?\.kind === "recently-added"/);
-  assert.match(detail, /:read-only="automatic"/);
+  assert.match(detail, /:read-only="automatic \|\| imported"/);
   assert.match(detail, /:show-track-likes="!likedAutomatic"/);
   assert.doesNotMatch(detail, /automatic[\s\S]{0,100}page\.playlist\.rename/);
   assert.match(submenu, /filterAddablePlaylists/);

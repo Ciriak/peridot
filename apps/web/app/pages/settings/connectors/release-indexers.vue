@@ -31,6 +31,8 @@ import {
 } from "reka-ui";
 import { onMounted } from "vue";
 import DownloadClientLink from "../../../components/DownloadClientLink.vue";
+import ListSkeleton from "../../../components/ListSkeleton.vue";
+import ReleaseIndexerIcon from "../../../components/ReleaseIndexerIcon.vue";
 import { useServer } from "../../../composables/use-server";
 import { useSession } from "../../../composables/use-session";
 import { useUser } from "../../../composables/use-user";
@@ -228,13 +230,14 @@ onMounted(load);
     <p v-if="error" role="alert" class="text-sm text-destructive">
       {{ error }}
     </p>
-    <p v-if="loading" class="text-sm text-muted-foreground">Loading…</p>
+    <ListSkeleton v-if="loading" :label="t('common.loading')" :rows="3" />
     <div v-else class="space-y-2">
       <article
         v-for="indexer in indexers"
         :key="indexer.id"
         class="flex items-center gap-3 rounded-lg border bg-card p-3"
       >
+        <ReleaseIndexerIcon :url="indexer.faviconUrl" class="size-6 shrink-0" />
         <div class="min-w-0 flex-1">
           <p class="font-medium">{{ indexer.name || "Torznab" }}</p>
           <p class="truncate text-xs text-muted-foreground">

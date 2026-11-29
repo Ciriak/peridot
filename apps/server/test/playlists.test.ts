@@ -634,7 +634,7 @@ test("playlist items append, deduplicate, reorder, and compact after removal", a
   }
 });
 
-test("external playlist references stay unavailable until an exact stable ID matches", async () => {
+test("external playlist references use non-playable media drafts and resolve by stable ID", async () => {
   const context = await createTestContext();
   try {
     const [track] = await scanTracks(context, [
@@ -662,7 +662,11 @@ test("external playlist references stay unavailable until an exact stable ID mat
     const added = response.json<AddPlaylistItemResponse>();
     const entry = added.playlist.entries[0]!;
     assert.equal(entry.available, false);
-    assert.equal(entry.media, null);
+    const draftMedia = entry.media;
+    assert.ok(draftMedia);
+    assert.notEqual(draftMedia.id, track.id);
+    assert.equal(draftMedia.title, "Imported title");
+    assert.equal(draftMedia.available, false);
     assert.deepEqual(entry.external, {
       provider: "musicbrainz",
       externalTrackId: "recording-stable-id",
@@ -671,6 +675,28 @@ test("external playlist references stay unavailable until an exact stable ID mat
       album: "Imported album",
       durationMs: 214000,
     });
+
+    const liked = await context.app.inject({
+      method: "POST",
+      url: "/api/likes",
+      headers: context.authorization,
+      payload: { kind: "media", mediaId: draftMedia.id },
+    });
+    assert.equal(liked.statusCode, 200, liked.body);
+    const likedTracks = await getPlaylist(context, "liked");
+    assert.equal(
+      likedTracks.entries.some(
+        (likedEntry) => likedEntry.media?.id === draftMedia.id,
+      ),
+      true,
+    );
+
+    const secondPlaylist = await createPlaylist(
+      context,
+      context.authorization,
+      "Imported references",
+    );
+    await addTrack(context, secondPlaylist.id, draftMedia.id);
 
     await context.database.orm.Media.where({ id: track.id }).update({
       metadataProviderId: "provider-1",

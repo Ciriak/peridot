@@ -12,6 +12,7 @@ import { importSettings } from "./download-clients.js";
 import { sendError } from "./http.js";
 import { message } from "./messages.js";
 import type { ReleaseIndexerRow } from "./prisma/models.js";
+import { releaseIndexerFaviconUrl } from "./release-indexer-icon.js";
 import { LibrarySourceConnectorError } from "./source-integrations.js";
 import { prepareIndexer, testIndexerConnection } from "./torznab.js";
 
@@ -41,6 +42,7 @@ function response(row: ReleaseIndexerRow): ReleaseIndexerResponse {
     kind: "torznab",
     name: row.name,
     url: row.url,
+    faviconUrl: releaseIndexerFaviconUrl(row.url),
     configuration: config,
     downloadClientId: row.downloadClientId ?? config.downloadClientId ?? null,
     lastSyncedAt: null,

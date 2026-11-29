@@ -193,7 +193,7 @@ function albumForEntry(entry: PlaylistEntryResponse): AlbumSummaryResponse {
     <MediaRowContextMenu
       v-for="{ entry, index, start } in virtualRows"
       :key="entry.id"
-      :track="entry.media"
+      :entry="entry"
       @play="toggleEntryPlayback(entry)"
     >
       <div
@@ -264,7 +264,7 @@ function albumForEntry(entry: PlaylistEntryResponse): AlbumSummaryResponse {
           <div class="flex min-w-0 flex-wrap items-center gap-2">
             <ScrollingText
               class="min-w-0"
-              :class="!playable(entry) && 'opacity-60'"
+              :class="!playable(entry) && 'opacity-50'"
               :title="
                 playable(entry) ? entry.title : t('trackTable.unavailableTitle')
               "
@@ -295,18 +295,28 @@ function albumForEntry(entry: PlaylistEntryResponse): AlbumSummaryResponse {
           </div>
           <ScrollingText class="w-full text-xs text-muted-foreground">
             <TrackArtistLinks
-              v-if="entry.media?.mediaType === 'music'"
-              :artists="trackArtistNames(entry.media)"
+              v-if="
+                entry.media?.mediaType === 'music' ||
+                (!entry.media && entry.artists.length)
+              "
+              :artists="
+                entry.media?.mediaType === 'music'
+                  ? trackArtistNames(entry.media)
+                  : entry.artists
+              "
+              :placeholder="!entry.media"
             />
             <ArtistLink
               v-else-if="entry.artist.trim()"
               :artist="entry.artist"
+              :placeholder="!entry.media"
             />
           </ScrollingText>
         </div>
         <AlbumLink
           v-if="entry.album"
           :album="albumForEntry(entry)"
+          :placeholder="!entry.media"
           class="hidden w-48 shrink-0 text-muted-foreground hover:text-foreground hover:underline md:block"
         >
           <ScrollingText class="w-full">{{ entry.album }}</ScrollingText>

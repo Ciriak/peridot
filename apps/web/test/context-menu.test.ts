@@ -37,20 +37,20 @@ test("track rows expose a Reka context menu with playback, favorites, offline st
     /<ContextMenuItem :disabled="!playable" @select="emit\('play'\)">/,
   );
   assert.match(menu, /useLikes\(\)/);
-  assert.match(menu, /toggleLike\(\{ kind: 'media', mediaId: track\.id \}\)/);
+  assert.match(menu, /toggleLike\(\{ kind: 'media', mediaId: mediaId \}\)/);
   assert.match(menu, /useOfflineTracks\(\)/);
-  assert.match(menu, /saveOffline\(props\.track\)/);
-  assert.match(menu, /removeOffline\(props\.track\.id\)/);
+  assert.match(menu, /saveOffline\(track\)/);
+  assert.match(menu, /removeOffline\(track\.id\)/);
   assert.match(menu, /notifyOfflineTrackRemoveFailed\(/);
   assert.doesNotMatch(menu, /notifyOfflineTrackSaved/);
   assert.match(menu, /context\.makeAvailableOffline/);
   assert.match(menu, /context\.removeOfflineCopy/);
   assert.match(
     menu,
-    /isSavedOffline\(track\.id\)\s+\?\s+['"]text-primary['"]\s+:\s+['"]text-muted-foreground['"]/,
+    /isSavedOffline\(mediaId\)\s+\?\s+['"]text-primary['"]\s+:\s+['"]text-muted-foreground['"]/,
     "The saved offline icon uses the primary color",
   );
-  assert.match(menu, /downloadTrack\(props\.track\.id\)/);
+  assert.match(menu, /downloadTrack\(track\.id\)/);
   assert.doesNotMatch(menu, /usePluginProviders|fetchSimilarPluginTracks/);
   assert.doesNotMatch(menu, /context\.listenSimilar|similarProviders/);
   assert.match(menu, /context\.goToAlbum/);
@@ -70,6 +70,19 @@ test("track rows expose a Reka context menu with playback, favorites, offline st
   assert.match(menu, /candidate\.details/);
   assert.match(menu, /genres: candidate\.genres/);
   assert.match(menu, /context\.metadataGenres/);
+  assert.match(menu, /track: MediaResponse \| null/);
+  assert.match(menu, /fallbackTitle\?: string/);
+  assert.match(menu, /context\.noPlayableFile/);
+  assert.match(menu, /context\.search/);
+  assert.match(menu, /buildSearchHistoryLocation\(/);
+  assert.match(
+    menu,
+    /buildSearchHistoryLocation\(\{ tab: "external" \}, title\.value\)/,
+  );
+  assert.match(
+    menu,
+    /<ContextMenuItem v-if="!playable" as-child>\s*<NuxtLink :to="searchLocation">/,
+  );
   assert.doesNotMatch(
     trackTable,
     /track\.genres|trackTable\.genres/,
@@ -108,7 +121,7 @@ test("track rows expose a Reka context menu with playback, favorites, offline st
   }
 });
 
-test("track list rows open their track menu while catalog links keep their own menus", async () => {
+test("all track list rows open their track menu while catalog links keep their own menus", async () => {
   const [trackTable, playlistTracks, rowMenu, artistLink, albumLink] =
     await Promise.all([
       readFile(
@@ -140,20 +153,25 @@ test("track list rows open their track menu while catalog links keep their own m
   );
   assert.match(
     playlistTracks,
-    /<MediaRowContextMenu\s+v-for="[^"]*virtualRows"[\s\S]*:track="entry\.media"[\s\S]*role="listitem"[\s\S]*<TrackArtistLinks[\s\S]*<AlbumLink[\s\S]*<\/MediaRowContextMenu>/,
-    "The whole playlist track row is a context-menu trigger",
+    /<MediaRowContextMenu\s+v-for="[^"]*virtualRows"[\s\S]*:entry="entry"[\s\S]*role="listitem"[\s\S]*<TrackArtistLinks[\s\S]*<AlbumLink[\s\S]*<\/MediaRowContextMenu>/,
+    "The whole playlist track row is a context-menu trigger, including unavailable entries",
   );
   assert.doesNotMatch(
     playlistTracks,
     /<TrackContextMenu/,
     "The playlist artwork is not the only context-menu trigger",
   );
-  assert.match(rowMenu, /<TrackContextMenu v-if="track" :track="track"/);
   assert.match(
     rowMenu,
-    /<slot v-else \/>/,
-    "Unmatched playlist entries still render as plain rows",
+    /<TrackContextMenu\s+:track="entry\.media"[\s\S]*:fallback-title="entry\.title"[\s\S]*:fallback-artist="entry\.artist"/,
+    "Resolved and unresolved playlist entries use the same track menu",
   );
+  assert.match(
+    rowMenu,
+    /<slot \/>/,
+    "The playlist row content remains inside the shared menu trigger",
+  );
+  assert.doesNotMatch(rowMenu, /v-if="entry\.media"/);
   assert.match(
     artistLink,
     /@contextmenu\.stop/,

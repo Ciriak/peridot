@@ -5,7 +5,6 @@ import { Icon } from "@iconify/vue/offline";
 import { Badge } from "@peridot/ui/components/ui/badge";
 import { Button } from "@peridot/ui/components/ui/button";
 import { ScrollingText } from "@peridot/ui/components/ui/scrolling-text";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
 import { computed, onMounted, ref, watch } from "vue";
 import { useCatalogTrackQuery } from "../composables/use-catalog-query";
 import { useCachedArtwork } from "../composables/use-cached-artwork";
@@ -29,8 +28,10 @@ import {
   isPeridotNetworkError,
 } from "../lib/peridot-client";
 import BackButton from "./BackButton.vue";
+import DetailSkeleton from "./DetailSkeleton.vue";
 import FadeInImage from "./FadeInImage.vue";
 import LikeButton from "./LikeButton.vue";
+import ListSkeleton from "./ListSkeleton.vue";
 import MediaCollectionOfflineButton from "./MediaCollectionOfflineButton.vue";
 import ScrolledHeader from "./ScrolledHeader.vue";
 import TrackTable from "./TrackTable.vue";
@@ -296,14 +297,7 @@ onMounted(() => {
 <template>
   <BackButton />
 
-  <div
-    v-if="collectionLoading"
-    role="status"
-    class="flex items-center gap-3 rounded-lg border p-6 text-sm text-muted-foreground"
-  >
-    <PeridotSpinner :label="t('common.loading')" />
-    {{ t("common.loading") }}…
-  </div>
+  <DetailSkeleton v-if="collectionLoading" :label="t('common.loading')" />
   <div
     v-else-if="collectionError"
     role="alert"
@@ -436,17 +430,12 @@ onMounted(() => {
           t("common.tryAgain")
         }}</Button>
       </div>
-      <div
+      <ListSkeleton
         v-else-if="tracksLoading && !tracks.length"
-        role="status"
-        class="flex items-center gap-2 text-sm text-muted-foreground"
-      >
-        <PeridotSpinner
-          :label="t('components.tracks.loading')"
-          class="size-4"
-        />
-        {{ t("components.tracks.loading") }}
-      </div>
+        :label="t('components.tracks.loading')"
+        :rows="6"
+        :actions="false"
+      />
       <TrackTable
         v-else-if="tracks.length"
         :tracks="tracks"

@@ -13,6 +13,7 @@ interface OpenApiOperation {
   responses?: Record<string, SchemaObject>;
   query?: SchemaObject;
   body?: SchemaObject;
+  consumes?: string[];
   produces?: string[];
   security?: SecurityRequirement[];
 }
@@ -581,6 +582,33 @@ const schemas: Record<string, SchemaObject> = {
     unmatched: integerSchema,
     playlist: ref("PlaylistDetailResponse"),
   }),
+  SpotifyPlaylistImportPlaylistResponse: objectSchema({
+    playlistId: stringSchema,
+    title: stringSchema,
+    trackCount: integerSchema,
+    matchedTrackCount: integerSchema,
+    enabled: booleanSchema,
+    syncWithLikes: booleanSchema,
+    updatedAt: dateTimeSchema,
+  }),
+  SpotifyPlaylistImportResponse: objectSchema({
+    importedAt: nullable(dateTimeSchema),
+    playlists: arrayOf(ref("SpotifyPlaylistImportPlaylistResponse")),
+  }),
+  SpotifyPlaylistImportResultResponse: objectSchema({
+    source: ref("SpotifyPlaylistImportResponse"),
+    addedPlaylistCount: integerSchema,
+    updatedPlaylistCount: integerSchema,
+    skippedTrackCount: integerSchema,
+    unmatchedTrackCount: integerSchema,
+  }),
+  UpdateSpotifyPlaylistImportRequest: objectSchema(
+    {
+      enabled: booleanSchema,
+      syncWithLikes: booleanSchema,
+    },
+    [],
+  ),
   MetadataCandidateResponse: objectSchema({
     providerId: stringSchema,
     providerKind: metadataProviderKindSchema,
@@ -645,6 +673,10 @@ const schemas: Record<string, SchemaObject> = {
   }),
   RecordMediaPlayResponse: objectSchema({
     mediaId: stringSchema,
+    playedAt: dateTimeSchema,
+  }),
+  RecordPlaylistPlayResponse: objectSchema({
+    playlistId: stringSchema,
     playedAt: dateTimeSchema,
   }),
   MediaLikeResponse: objectSchema({
@@ -769,11 +801,22 @@ const schemas: Record<string, SchemaObject> = {
     artist: stringSchema,
     album: ref("AlbumSummaryResponse"),
   }),
+  QuickPickPlaylistResponse: objectSchema({
+    kind: { const: "playlist" },
+    key: stringSchema,
+    title: stringSchema,
+    playlistId: stringSchema,
+    playlist: ref("PlaylistSummaryResponse"),
+  }),
   QuickPickListResponse: objectSchema({
     items: {
       type: "array",
       items: {
-        oneOf: [ref("QuickPickMediaResponse"), ref("QuickPickAlbumResponse")],
+        oneOf: [
+          ref("QuickPickMediaResponse"),
+          ref("QuickPickAlbumResponse"),
+          ref("QuickPickPlaylistResponse"),
+        ],
       },
     },
   }),
@@ -885,6 +928,7 @@ const schemas: Record<string, SchemaObject> = {
     kind: enumeration("torznab"),
     name: nullable(stringSchema),
     url: stringSchema,
+    faviconUrl: nullable(stringSchema),
     configuration: objectSchema({}),
     downloadClientId: nullable(stringSchema),
     lastSyncedAt: nullable(stringSchema),
@@ -955,6 +999,7 @@ const schemas: Record<string, SchemaObject> = {
     kind: enumeration("torznab"),
     name: stringSchema,
     address: stringSchema,
+    faviconUrl: nullable(stringSchema),
     downloadClientId: nullable(stringSchema),
     status: enumeration("online", "offline", "unknown", "disabled"),
   }),
@@ -1558,6 +1603,12 @@ const routes: Record<string, OpenApiOperation> = {
     ref("PlaylistDetailResponse"),
     { status: 201, body: ref("CreatePlaylistRequest") },
   ),
+  "POST /api/playlists/:id/plays": jsonOperation(
+    "Quick picks",
+    "Record a playlist playback start",
+    ref("RecordPlaylistPlayResponse"),
+    { status: 201 },
+  ),
   "GET /api/playlists/:id": jsonOperation(
     "Playlists",
     "Get a manual or automatic playlist",
@@ -1642,6 +1693,39 @@ const routes: Record<string, OpenApiOperation> = {
     "Playlists",
     "Synchronize a linked playlist",
     ref("PlaylistSyncResultResponse"),
+  ),
+  "GET /api/playlist-imports/spotify": jsonOperation(
+    "Playlists",
+    "Get the current user's Spotify export import",
+    ref("SpotifyPlaylistImportResponse"),
+  ),
+  "POST /api/playlist-imports/spotify": jsonOperation(
+    "Playlists",
+    "Import or update Spotify playlists from an Exportify CSV or ZIP",
+    ref("SpotifyPlaylistImportResultResponse"),
+    {
+      consumes: ["multipart/form-data"],
+      body: objectSchema({
+        file: { type: "string", format: "binary" },
+      }),
+    },
+  ),
+  "PATCH /api/playlist-imports/spotify/playlists/:playlistId": jsonOperation(
+    "Playlists",
+    "Update an imported Spotify playlist",
+    ref("SpotifyPlaylistImportResponse"),
+    { body: ref("UpdateSpotifyPlaylistImportRequest") },
+  ),
+  "DELETE /api/playlist-imports/spotify/playlists/:playlistId": jsonOperation(
+    "Playlists",
+    "Delete one imported Spotify playlist",
+    ref("SpotifyPlaylistImportResponse"),
+  ),
+  "DELETE /api/playlist-imports/spotify": jsonOperation(
+    "Playlists",
+    "Remove all imported Spotify playlists",
+    null,
+    { status: 204 },
   ),
   "POST /api/media/:id/plays": jsonOperation(
     "Quick picks",
@@ -1822,6 +1906,7 @@ const routes: Record<string, OpenApiOperation> = {
           id: stringSchema,
           title: stringSchema,
           sourceName: stringSchema,
+          faviconUrl: nullable(stringSchema),
           canImport: booleanSchema,
           seeders: nullable(integerSchema),
           bytes: nullable(integerSchema),
@@ -2288,6 +2373,7 @@ function swaggerSchema(method: string, path: string): FastifySchema {
     operationId: operationId(method, path),
     ...(documented?.description ? { description: documented.description } : {}),
     ...(documented?.body ? { body: documented.body } : {}),
+    ...(documented?.consumes ? { consumes: documented.consumes } : {}),
     params:
       Object.keys((pathParameters.properties ?? {}) as Record<string, unknown>)
         .length > 0

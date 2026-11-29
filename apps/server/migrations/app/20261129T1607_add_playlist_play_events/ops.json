@@ -1,0 +1,210 @@
+[
+  {
+    "id": "table.PlaylistPlayEvent",
+    "label": "Create table PlaylistPlayEvent",
+    "summary": "Creates table PlaylistPlayEvent with required columns",
+    "operationClass": "additive",
+    "target": {
+      "id": "sqlite",
+      "details": {
+        "objectType": "table",
+        "name": "PlaylistPlayEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"PlaylistPlayEvent\" does not exist",
+        "sql": "SELECT COUNT(*) = 0 AS \"result\" FROM \"sqlite_master\" WHERE (\"type\" = ?1 AND \"name\" = ?2)",
+        "params": [
+          "table",
+          "PlaylistPlayEvent"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"PlaylistPlayEvent\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"PlaylistPlayEvent\"",
+        "sql": "CREATE TABLE \"PlaylistPlayEvent\" (\n  \"id\" TEXT NOT NULL,\n  \"playedAt\" TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),\n  \"playlistId\" TEXT NOT NULL,\n  \"userId\" TEXT NOT NULL,\n  PRIMARY KEY (\"id\"),\n  FOREIGN KEY (\"userId\") REFERENCES \"User\" (\"id\") ON DELETE CASCADE,\n  FOREIGN KEY (\"playlistId\") REFERENCES \"Playlist\" (\"id\") ON DELETE CASCADE\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"PlaylistPlayEvent\" exists",
+        "sql": "SELECT COUNT(*) > 0 AS \"result\" FROM \"sqlite_master\" WHERE (\"type\" = ?1 AND \"name\" = ?2)",
+        "params": [
+          "table",
+          "PlaylistPlayEvent"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"PlaylistPlayEvent\""
+        }
+      },
+      {
+        "description": "verify table \"PlaylistPlayEvent\" has exactly its columns",
+        "sql": "SELECT (SELECT COUNT(*) FROM pragma_table_info('PlaylistPlayEvent')) = 4 AND (SELECT COUNT(*) FROM pragma_table_info('PlaylistPlayEvent') WHERE (name, LOWER(type), \"notnull\", pk) IN (VALUES ('id', 'text', 1, 1), ('playedAt', 'text', 1, 0), ('playlistId', 'text', 1, 0), ('userId', 'text', 1, 0))) = 4"
+      }
+    ]
+  },
+  {
+    "id": "index.PlaylistPlayEvent.PlaylistPlayEvent_playlistId_idx_470a517f",
+    "label": "Create index PlaylistPlayEvent_playlistId_idx_470a517f on PlaylistPlayEvent",
+    "summary": "Creates index PlaylistPlayEvent_playlistId_idx_470a517f on PlaylistPlayEvent",
+    "operationClass": "additive",
+    "target": {
+      "id": "sqlite",
+      "details": {
+        "objectType": "index",
+        "name": "PlaylistPlayEvent_playlistId_idx_470a517f",
+        "table": "PlaylistPlayEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"PlaylistPlayEvent_playlistId_idx_470a517f\" is missing",
+        "sql": "SELECT COUNT(*) = 0 AS \"result\" FROM \"sqlite_master\" WHERE (\"type\" = ?1 AND \"name\" = ?2)",
+        "params": [
+          "index",
+          "PlaylistPlayEvent_playlistId_idx_470a517f"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"PlaylistPlayEvent_playlistId_idx_470a517f\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"PlaylistPlayEvent_playlistId_idx_470a517f\"",
+        "sql": "CREATE INDEX \"PlaylistPlayEvent_playlistId_idx_470a517f\" ON \"PlaylistPlayEvent\" (\"playlistId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"PlaylistPlayEvent_playlistId_idx_470a517f\" exists",
+        "sql": "SELECT COUNT(*) > 0 AS \"result\" FROM \"sqlite_master\" WHERE (\"type\" = ?1 AND \"name\" = ?2)",
+        "params": [
+          "index",
+          "PlaylistPlayEvent_playlistId_idx_470a517f"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"PlaylistPlayEvent_playlistId_idx_470a517f\""
+        }
+      },
+      {
+        "description": "verify index \"PlaylistPlayEvent_playlistId_idx_470a517f\" on \"PlaylistPlayEvent\" covers (playlistId)",
+        "sql": "SELECT EXISTS (SELECT 1 FROM pragma_index_list('PlaylistPlayEvent') WHERE name = 'PlaylistPlayEvent_playlistId_idx_470a517f' AND \"unique\" = 0) AND (SELECT COUNT(*) FROM pragma_index_info('PlaylistPlayEvent_playlistId_idx_470a517f')) = 1 AND (SELECT COUNT(*) FROM pragma_index_info('PlaylistPlayEvent_playlistId_idx_470a517f') WHERE (seqno, name) IN (VALUES (0, 'playlistId'))) = 1"
+      }
+    ]
+  },
+  {
+    "id": "index.PlaylistPlayEvent.PlaylistPlayEvent_userId_idx_a489d58a",
+    "label": "Create index PlaylistPlayEvent_userId_idx_a489d58a on PlaylistPlayEvent",
+    "summary": "Creates index PlaylistPlayEvent_userId_idx_a489d58a on PlaylistPlayEvent",
+    "operationClass": "additive",
+    "target": {
+      "id": "sqlite",
+      "details": {
+        "objectType": "index",
+        "name": "PlaylistPlayEvent_userId_idx_a489d58a",
+        "table": "PlaylistPlayEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"PlaylistPlayEvent_userId_idx_a489d58a\" is missing",
+        "sql": "SELECT COUNT(*) = 0 AS \"result\" FROM \"sqlite_master\" WHERE (\"type\" = ?1 AND \"name\" = ?2)",
+        "params": [
+          "index",
+          "PlaylistPlayEvent_userId_idx_a489d58a"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"PlaylistPlayEvent_userId_idx_a489d58a\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"PlaylistPlayEvent_userId_idx_a489d58a\"",
+        "sql": "CREATE INDEX \"PlaylistPlayEvent_userId_idx_a489d58a\" ON \"PlaylistPlayEvent\" (\"userId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"PlaylistPlayEvent_userId_idx_a489d58a\" exists",
+        "sql": "SELECT COUNT(*) > 0 AS \"result\" FROM \"sqlite_master\" WHERE (\"type\" = ?1 AND \"name\" = ?2)",
+        "params": [
+          "index",
+          "PlaylistPlayEvent_userId_idx_a489d58a"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"PlaylistPlayEvent_userId_idx_a489d58a\""
+        }
+      },
+      {
+        "description": "verify index \"PlaylistPlayEvent_userId_idx_a489d58a\" on \"PlaylistPlayEvent\" covers (userId)",
+        "sql": "SELECT EXISTS (SELECT 1 FROM pragma_index_list('PlaylistPlayEvent') WHERE name = 'PlaylistPlayEvent_userId_idx_a489d58a' AND \"unique\" = 0) AND (SELECT COUNT(*) FROM pragma_index_info('PlaylistPlayEvent_userId_idx_a489d58a')) = 1 AND (SELECT COUNT(*) FROM pragma_index_info('PlaylistPlayEvent_userId_idx_a489d58a') WHERE (seqno, name) IN (VALUES (0, 'userId'))) = 1"
+      }
+    ]
+  },
+  {
+    "id": "index.PlaylistPlayEvent.PlaylistPlayEvent_userId_playedAt_idx_b8af8d99",
+    "label": "Create index PlaylistPlayEvent_userId_playedAt_idx_b8af8d99 on PlaylistPlayEvent",
+    "summary": "Creates index PlaylistPlayEvent_userId_playedAt_idx_b8af8d99 on PlaylistPlayEvent",
+    "operationClass": "additive",
+    "target": {
+      "id": "sqlite",
+      "details": {
+        "objectType": "index",
+        "name": "PlaylistPlayEvent_userId_playedAt_idx_b8af8d99",
+        "table": "PlaylistPlayEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"PlaylistPlayEvent_userId_playedAt_idx_b8af8d99\" is missing",
+        "sql": "SELECT COUNT(*) = 0 AS \"result\" FROM \"sqlite_master\" WHERE (\"type\" = ?1 AND \"name\" = ?2)",
+        "params": [
+          "index",
+          "PlaylistPlayEvent_userId_playedAt_idx_b8af8d99"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"PlaylistPlayEvent_userId_playedAt_idx_b8af8d99\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"PlaylistPlayEvent_userId_playedAt_idx_b8af8d99\"",
+        "sql": "CREATE INDEX \"PlaylistPlayEvent_userId_playedAt_idx_b8af8d99\" ON \"PlaylistPlayEvent\" (\"userId\", \"playedAt\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"PlaylistPlayEvent_userId_playedAt_idx_b8af8d99\" exists",
+        "sql": "SELECT COUNT(*) > 0 AS \"result\" FROM \"sqlite_master\" WHERE (\"type\" = ?1 AND \"name\" = ?2)",
+        "params": [
+          "index",
+          "PlaylistPlayEvent_userId_playedAt_idx_b8af8d99"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "index \"PlaylistPlayEvent_userId_playedAt_idx_b8af8d99\""
+        }
+      },
+      {
+        "description": "verify index \"PlaylistPlayEvent_userId_playedAt_idx_b8af8d99\" on \"PlaylistPlayEvent\" covers (userId, playedAt)",
+        "sql": "SELECT EXISTS (SELECT 1 FROM pragma_index_list('PlaylistPlayEvent') WHERE name = 'PlaylistPlayEvent_userId_playedAt_idx_b8af8d99' AND \"unique\" = 0) AND (SELECT COUNT(*) FROM pragma_index_info('PlaylistPlayEvent_userId_playedAt_idx_b8af8d99')) = 2 AND (SELECT COUNT(*) FROM pragma_index_info('PlaylistPlayEvent_userId_playedAt_idx_b8af8d99') WHERE (seqno, name) IN (VALUES (0, 'userId'), (1, 'playedAt'))) = 2"
+      }
+    ]
+  }
+]

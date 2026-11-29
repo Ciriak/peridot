@@ -182,13 +182,14 @@ test("external search reports partial connector failures without dropping succes
   });
   assert.equal(response.statusCode, 200, response.body);
   const body = response.json<{
-    items: Array<{ title: string }>;
+    items: Array<{ title: string; faviconUrl: string | null }>;
     providers: Array<{ name: string; ok: boolean }>;
   }>();
   assert.deepEqual(
     body.items.map((item) => item.title),
     ["Available release"],
   );
+  assert.equal(body.items[0]?.faviconUrl, "http://working.test/favicon.ico");
   assert.deepEqual(
     body.providers.map((provider) => [provider.name, provider.ok]).sort(),
     [

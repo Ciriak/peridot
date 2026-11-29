@@ -461,7 +461,7 @@ onBeforeUnmount(() => {
               <TrackArtwork
                 :track="item.track"
                 :server-address="address ?? ''"
-                :class="isUnavailable(item.track) && 'opacity-60'"
+                :class="isUnavailable(item.track) && 'opacity-50'"
               >
                 <Button
                   variant="ghost"
@@ -495,7 +495,7 @@ onBeforeUnmount(() => {
                   <ScrollingText
                     :id="trackTitleAnchorId(item.track.id)"
                     class="min-w-0 scroll-mt-20"
-                    :class="{ 'opacity-60': isUnavailable(item.track) }"
+                    :class="{ 'opacity-50': isUnavailable(item.track) }"
                     :title="
                       isUnavailable(item.track)
                         ? t('trackTable.unavailableTitle')

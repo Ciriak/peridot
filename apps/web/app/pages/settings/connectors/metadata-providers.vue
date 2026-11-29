@@ -42,6 +42,7 @@ import {
   TooltipTrigger,
 } from "reka-ui";
 import { useCatalogRevision } from "../../../composables/use-catalog-query";
+import ListSkeleton from "../../../components/ListSkeleton.vue";
 import { useMetadataProvidersQuery } from "../../../composables/use-admin-queries";
 import { useServer } from "../../../composables/use-server";
 import { useServerConnection } from "../../../composables/use-server-connection";
@@ -416,9 +417,12 @@ onMounted(() => void loadProviders());
       {{ pageError }}
     </p>
     <div class="rounded-lg border bg-card p-6 text-card-foreground">
-      <p v-if="loading" class="text-sm text-muted-foreground">
-        {{ t("common.loadingMore") }}
-      </p>
+      <ListSkeleton
+        v-if="loading"
+        :label="t('common.loading')"
+        :rows="3"
+        variant="plain"
+      />
       <TooltipProvider v-else-if="providerRows.length" :delay-duration="150">
         <ul ref="providerList" class="space-y-2">
           <li

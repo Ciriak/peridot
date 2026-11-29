@@ -4,6 +4,7 @@ import {
   createConnectorRegistry,
   pathLibrarySourceConnectorDefinition,
   qBittorrentConnectorDefinition,
+  spotifyExportConnectorDefinition,
   torznabConnectorDefinition,
   type ConnectorRuntimeDefinition,
 } from "../src/connectors.js";
@@ -15,6 +16,7 @@ test("connectors register once and resolve by their declared role", () => {
     pathLibrarySourceConnectorDefinition(),
     torznabConnectorDefinition(),
     qBittorrentConnectorDefinition(),
+    spotifyExportConnectorDefinition(),
   ]);
 
   assert.equal(
@@ -31,11 +33,17 @@ test("connectors register once and resolve by their declared role", () => {
   );
   assert.equal(registry.releaseSearchConnectors().length, 1);
   assert.deepEqual(
+    registry.require("spotify-export", "playlist-import").playlistImport
+      .formats,
+    ["csv", "zip"],
+  );
+  assert.deepEqual(
     registry.descriptors().map(({ kind, role }) => [kind, role]),
     [
       ["path", "library-source"],
       ["torznab", "release-indexer"],
       ["qbittorrent", "download-client"],
+      ["spotify-export", "playlist-import"],
     ],
   );
 });
@@ -61,6 +69,18 @@ test("connector registration rejects duplicates and missing role capabilities", 
   assert.throws(
     () => registry.require("torznab", "playlist-account"),
     /not registered as playlist-account/,
+  );
+  assert.throws(
+    () =>
+      createConnectorRegistry([
+        {
+          kind: "unimplemented-import",
+          role: "playlist-import",
+          name: "Unimplemented import",
+          capabilities: ["playlist-import"],
+        } as ConnectorRuntimeDefinition,
+      ]),
+    /does not implement the playlist-import capability/,
   );
 });
 
@@ -96,6 +116,7 @@ test("the admin connector endpoint exposes safe role descriptors", async () => {
         ["qbittorrent", "download-client"],
         ["musicbrainz", "metadata-provider"],
         ["discogs", "metadata-provider"],
+        ["spotify-export", "playlist-import"],
       ],
     );
     assert.ok(

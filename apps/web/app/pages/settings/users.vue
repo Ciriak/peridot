@@ -18,7 +18,7 @@ import type {
 import { Badge } from "@peridot/ui/components/ui/badge";
 import { Button } from "@peridot/ui/components/ui/button";
 import { Input } from "@peridot/ui/components/ui/input";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
+import { Skeleton } from "@peridot/ui/components/ui/skeleton";
 import {
   AlertDialogAction,
   AlertDialogCancel,
@@ -53,6 +53,7 @@ import {
   isAuthenticationRedirectError,
   updateManagedUser,
 } from "../../lib/peridot-client";
+import ListSkeleton from "../../components/ListSkeleton.vue";
 
 definePageMeta({ layout: "settings" });
 
@@ -295,7 +296,11 @@ onMounted(() => void loadUsers());
         <h3 id="user-accounts-heading" class="text-lg font-semibold">
           {{ t("settings.users.accounts") }}
         </h3>
-        <Badge variant="outline">{{ users.length }}</Badge>
+        <Skeleton
+          v-if="loading && !users.length"
+          class="h-5 w-6 rounded-full"
+        />
+        <Badge v-else variant="outline">{{ users.length }}</Badge>
       </div>
       <Button
         type="button"
@@ -316,14 +321,13 @@ onMounted(() => void loadUsers());
     </p>
 
     <div class="rounded-lg border bg-card text-card-foreground">
-      <div
+      <ListSkeleton
         v-if="loading && !users.length"
-        role="status"
-        class="flex items-center gap-2 p-6 text-sm text-muted-foreground"
-      >
-        <PeridotSpinner :label="t('settings.users.loading')" class="size-5" />
-        {{ t("settings.users.loading") }}
-      </div>
+        :label="t('settings.users.loading')"
+        :rows="4"
+        avatar="circle"
+        variant="plain"
+      />
       <ul v-else-if="users.length" class="divide-y">
         <li
           v-for="account in users"

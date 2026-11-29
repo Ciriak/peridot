@@ -49,6 +49,11 @@ export interface PlaylistReferenceCapability {
   }>;
 }
 
+export interface PlaylistImportCapability {
+  readonly kind: string;
+  readonly formats: readonly ["csv", "zip"];
+}
+
 export interface PlaylistAccountHandle {
   id: string;
   kind: string;
@@ -74,6 +79,7 @@ export interface ConnectorRuntimeDefinition extends ConnectorDefinition {
   releaseSearch?: ReleaseSearchCapability;
   downloadTransfer?: DownloadTransferCapability;
   playlistReference?: PlaylistReferenceCapability;
+  playlistImport?: PlaylistImportCapability;
   metadataProvider?: MetadataProviderCapability;
 }
 
@@ -88,7 +94,9 @@ type CapabilityForRole<Role extends ConnectorRole> =
           ? "metadataProvider"
           : Role extends "playlist-account"
             ? "playlistReference"
-            : never;
+            : Role extends "playlist-import"
+              ? "playlistImport"
+              : never;
 
 export type RoleConnector<Role extends ConnectorRole> =
   ConnectorRuntimeDefinition & {
@@ -107,6 +115,8 @@ function hasRoleCapability(definition: ConnectorRuntimeDefinition): boolean {
       return definition.metadataProvider !== undefined;
     case "playlist-account":
       return definition.playlistReference !== undefined;
+    case "playlist-import":
+      return definition.playlistImport !== undefined;
   }
 }
 
@@ -193,6 +203,10 @@ export class ConnectorRegistry {
 
   playlistAccountConnectors(): Array<RoleConnector<"playlist-account">> {
     return this.forRole("playlist-account");
+  }
+
+  playlistImportConnectors(): Array<RoleConnector<"playlist-import">> {
+    return this.forRole("playlist-import");
   }
 }
 
@@ -290,5 +304,18 @@ export function qBittorrentConnectorDefinition(
     capabilities: ["transfer", "instance-discovery"],
     instanceDiscovery,
     downloadTransfer: { kind: "qbittorrent" },
+  };
+}
+
+export function spotifyExportConnectorDefinition(): ConnectorRuntimeDefinition {
+  return {
+    kind: "spotify-export",
+    role: "playlist-import",
+    name: "Spotify export",
+    capabilities: ["playlist-import", "csv", "zip"],
+    playlistImport: {
+      kind: "spotify-export",
+      formats: ["csv", "zip"],
+    },
   };
 }

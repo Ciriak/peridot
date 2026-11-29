@@ -141,8 +141,8 @@ test("track context menus add a selected track as the next queue entry", async (
     "utf8",
   );
   assert.match(menu, /context\.addToQueue/);
-  assert.match(menu, /addTrackNext|addToQueue\(props\.track\.id\)/);
+  assert.match(menu, /addTrackNext|addToQueue\(track\.id\)/);
   assert.doesNotMatch(menu, /currentTrackId === track\.id/);
   assert.match(menu, /!queueLoaded/);
-  assert.match(menu, /notifyAddedToQueue\(props\.track\.title\)/);
+  assert.match(menu, /notifyAddedToQueue\(track\.title\)/);
 });

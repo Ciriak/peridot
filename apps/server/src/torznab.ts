@@ -25,6 +25,7 @@ import {
 } from "@peridot/contracts";
 import { LibrarySourceConnectorError } from "./source-integrations.js";
 import { message } from "./messages.js";
+import { releaseIndexerFaviconUrl } from "./release-indexer-icon.js";
 import {
   completedAudioReleasePaths,
   type TorrentFile,
@@ -433,6 +434,7 @@ export class ReleaseImportService {
                     bytes,
                     mediaType,
                     sourceName: indexer.name,
+                    faviconUrl: releaseIndexerFaviconUrl(indexer.feed),
                     canImport: Boolean(
                       indexer.client && indexer.destinationSourceId,
                     ),

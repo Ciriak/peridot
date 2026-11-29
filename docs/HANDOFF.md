@@ -1,5 +1,343 @@
 # Peridot handoff
 
+## Spotify playlist actions
+
+Each imported Spotify playlist now has a three-dot menu in Settings → Library.
+`Sync with my likes` is persisted on the playlist link, adds every current entry
+to Liked tracks, and keeps adding newly imported entries until switched off.
+While enabled, a focusable heart hint beside the playlist title explains that it
+is syncing with Liked tracks.
+Switch-off and playlist deletion preserve existing likes. The same menu includes
+a confirmed destructive `Delete` action that removes only that imported
+playlist. The destructive source-level `Remove import` action now appears below
+the playlist list and still removes all Spotify imports.
+
+Verification:
+
+- Focused Spotify server suite (6 passing), including current and future like
+  sync, disabling sync, individual deletion, visibility, ZIP re-imports,
+  per-user isolation, malformed imports, and upload limits
+- Focused Spotify web suite (4 passing)
+- Web type check and focused ESLint after adding the title hint
+- `pnpm --filter @peridot/server typecheck`
+- `pnpm --filter @peridot/web typecheck`
+- `pnpm --filter @peridot/server build`
+- `pnpm --filter @peridot/web build`
+- `pnpm lint`
+- Full server suite run: 269 of 271 tests passed. One migration count
+  assertion was updated for the new additive migration and passed when rerun
+  independently; the remaining failure was the existing Node 24.15 V8 parser
+  crash in the concurrent Jellyfin suite.
+- `pnpm db:validate` (5-migration graph current)
+- `pnpm db:check` (SQLite quick_check passed)
+- `pnpm version:check`
+- `git diff --check`
+- The additive like-sync migration was applied to the local development
+  database and the `db` ref was advanced.
+
+Known limits:
+
+- No live authenticated browser session was available for desktop or phone
+  visual QA of the dropdown menu and delete confirmation.
+- The complete server suite needs the supported Node 24.19+ runtime to avoid the
+  existing Jellyfin test process abort.
+- The repository-wide `pnpm format:check` reports only the unrelated concurrent
+  `apps/desktop/src-tauri/tauri.conf.json` change.
+- The local runtime is Node 24.15.0, below the repository-supported minimum,
+  and emits the existing engine warning.
+
+Uncommitted changes:
+
+- Persisted Spotify playlist like-sync flag, migration, OpenAPI contract, and
+  current/future like synchronization.
+- Per-playlist delete API and client behavior.
+- Per-playlist Settings action menu, optimistic state handling, translations,
+  and focused server/web regressions.
+- Concurrent unrelated work remains in the worktree and was preserved.
+
+Next:
+
+- Open Settings → Library with multiple Spotify imports and verify the action
+  menu, sync notice, and destructive confirmation at desktop and phone widths.
+
+## Initial loading skeletons
+
+Home, catalog lists, detail pages, search, sidebar quick picks,
+add-to-playlist surfaces, and Settings initial loads now use responsive card,
+list, detail, table, and graph skeletons instead of visible loading copy or
+centered spinners. Skeleton shapes are decorative and motion-reduce safe, while
+status labels remain available to screen readers. Empty and error states, page
+actions, pagination, background refresh, catalog indexing, and the startup
+splash retain their existing behavior.
+
+Verification:
+
+- Focused skeleton, collection-count, update-badge, and UI component tests
+- `pnpm --filter @peridot/web typecheck`
+- `pnpm --filter @peridot/web build`
+- Focused ESLint and Prettier checks on every changed UI and test file
+- `git diff --check`
+
+Known limits:
+
+- No authenticated browser session was used for desktop or phone visual QA.
+- The full Web suite reports 350 passing and 6 existing failures in concurrent
+  album, artist, catalog-link, and context-menu work; the focused loading tests
+  pass.
+- The local Node 24.15.0 runtime is below the repository-supported minimum and
+  emits the existing engine warning.
+
+Uncommitted changes:
+
+- Shared `Skeleton` primitive and responsive card-grid, list, detail, table, and
+  graph loading layouts.
+- Initial-load skeleton wiring across content and Settings surfaces.
+- Loading regressions, collection-count/update-badge test updates, decision
+  record, and this handoff.
+- Concurrent unrelated work remains in the worktree and was preserved.
+
+Next:
+
+- Throttle an authenticated session and verify Home, list, detail, search, and
+  Settings transitions at desktop and phone widths.
+
+## Release indexer favicons
+
+Release indexers now use their origin favicon in Settings → Release indexers,
+Discover results, and overview cards. Settings and overview cards keep the
+existing globe visible while loading and as the fallback for missing, invalid,
+blocked, or failed favicons. Discover places the indicator at the start of the
+metadata line, shows the indexer name until the favicon loads, and keeps that
+text label when no favicon is available. Discover rows have no separate
+right-side source indicator. Feed paths and credentials are excluded from the
+browser URL.
+
+Verification:
+
+- Focused server overview, Torznab, and favicon tests (18 passing)
+- Focused OpenAPI tests (2 passing)
+- Focused web settings, Discover, and overview tests (35 passing)
+- `pnpm --filter @peridot/server typecheck`
+- `pnpm --filter @peridot/web typecheck`
+- Focused ESLint and Prettier checks on every changed source and test file
+- `pnpm db:validate` (4-migration graph current)
+- `pnpm --filter @peridot/server build`
+- `pnpm --filter @peridot/web build`
+- `git diff --check`
+
+Known limits:
+
+- Favicon discovery only checks the conventional root `/favicon.ico`; a site
+  that exposes only a different `<link rel="icon">` path uses the text fallback
+  in Discover and the globe fallback in Settings and Overview.
+- No live authenticated browser session was used to verify remote favicon
+  loading or mixed-content fallback.
+- Repository-wide `pnpm format:check` still reports the unrelated existing
+  `apps/desktop/src-tauri/tauri.conf.json` formatting issue.
+- The local runtime is Node 24.15.0, below the repository's supported minimum,
+  and emits the existing engine warning.
+
+Uncommitted changes:
+
+- Sanitized favicon URLs in release-indexer, overview, and external-search
+  contracts and responses.
+- Shared favicon component with surface-specific fallbacks, settings/search/
+  overview wiring, focused tests, and documentation.
+- Concurrent playlist, Spotify import, catalog, skeleton, and release metadata
+  changes remain in the worktree and were preserved.
+
+Next:
+
+- Open Settings → Release indexers, Discover, and Overview against a real
+  indexer, then verify its favicon appears and that an unreachable or missing
+  `/favicon.ico` keeps the Discover text label and the Settings/Overview globe.
+
+## Playlist quick picks
+
+Starting a persisted playlist now records an owner-scoped playlist play event.
+The Quick pick ranking combines those events with the existing track and album
+activity score. Playlist results render through the shared `CatalogCard` on
+Home and the compact `QuickPickTile` in the sidebar, including covers, context
+menus, playback, and unavailable states.
+
+Automatic Liked tracks and Recently added playlists keep their fixed Home cards
+and do not create duplicate events. Playlist events cascade when their playlist
+is deleted, and hidden imported playlists are excluded from quick picks.
+
+Verification:
+
+- Focused server quick-pick suite (7 passing, including hidden-import
+  visibility)
+- Focused Home, Quick pick, player, and client tests (29 passing)
+- Full server suite (273 passing)
+- `pnpm --filter @peridot/web typecheck`
+- `pnpm typecheck`
+- `pnpm lint`
+- `pnpm db:validate` (4-migration graph current)
+- `pnpm db:check` (SQLite quick_check passed)
+- `pnpm format:check`
+- `pnpm version:check`
+- `pnpm --filter @peridot/server build`
+- `pnpm --filter @peridot/web build`
+- `git diff --check`
+- The additive playlist-event migration was applied to the local development
+  database and the `db` ref was advanced.
+
+Known limits:
+
+- The complete Web suite currently reports failures in concurrent album and
+  artist catalog-link work (347 passing, 6 failing); the focused playlist
+  quick-pick suites pass.
+- No live authenticated browser session was available for visual QA at desktop
+  and phone widths.
+- The local runtime is Node 24.15.0, below the repository's supported minimum,
+  and emits the existing engine warning.
+
+Uncommitted changes:
+
+- Playlist play-event contract, migration, ranking, API route, OpenAPI schema,
+  client calls, player wiring, and server tests.
+- Shared Home card behavior, sidebar playlist quick-pick rendering, playback,
+  client tests, and documentation.
+- Concurrent Spotify import and catalog-link changes remain in the worktree and
+  were preserved.
+
+Next:
+
+- Open Home after starting a manual or imported playlist, then verify the
+  playlist appears in the mixed grid and sidebar at desktop and phone widths.
+- Verify a hidden imported playlist disappears from quick picks after its
+  visibility switch is disabled.
+
+## Unavailable playlist track menus
+
+External playlist references without a local match now receive zero-copy
+`Media` drafts. Rows remain unavailable but expose the shared track menu with
+working like, add-to-playlist, and remove actions. Playback, queueing, offline
+storage, and direct download stay disabled.
+
+When a row has no stable target, the fallback menu says “No playable file
+available.” Its `Search` action opens Discover with the snapshot title. The
+unavailable treatment now uses 50% opacity for titles and artwork.
+
+Verification:
+
+- Focused playlist, playlist-connector, and Spotify import server suite
+  (6 passing before concurrent schema edits)
+- Focused context-menu, track-list, playlist, search-history, and i18n web
+  suites (12 passing)
+- Server TypeScript check and production build
+- Focused ESLint on every changed source and test file
+
+Known limits:
+
+- The unavailable-row menu and opacity were verified through compiled output,
+  API behavior, and regression coverage, not a live authenticated browser
+  interaction.
+- Full server tests are currently blocked by unrelated in-progress schema work
+  producing `no such table: MetadataProvider` in the test template.
+- Web typecheck and build are currently blocked by unrelated in-progress
+  Quick pick changes (`QuickPickPlaylistResponse` handling and an invalid
+  `useState` import from `vue`).
+- Repository-wide `git diff --check` currently reports unrelated trailing
+  whitespace in `apps/web/test/quick-picks.test.ts`.
+- The local runtime is Node 24.15.0, below the repository's supported minimum,
+  and emits the existing engine warning.
+
+Uncommitted changes:
+
+- Zero-copy playlist media materialization for imports, synchronization,
+  manual references, and existing rows.
+- Shared track-menu fallback handling, playlist row wiring, unavailable
+  opacity, English copy, and regression coverage.
+- Decision and handoff documentation.
+
+Next:
+
+- Open an imported playlist containing unmatched tracks and confirm like,
+  add-to-playlist, playback-disabled behavior, and Discover search at desktop
+  and touch widths.
+
+## Spotify playlist imports
+
+Settings → Library now has a per-user Spotify export source. One top-right
+`Import playlists` action opens the browser file picker and imports the selected
+CSV or ZIP immediately. Exportify is linked for producing the files. Imported
+playlists are read-only, retain unmatched Spotify references, and expose
+per-playlist visibility switches.
+The imported-playlist detail label includes the Spotify source icon and shows
+“Imported from Spotify” on hover or keyboard focus.
+Unmatched Spotify credits delimited with semicolons are projected as separate
+artist references, so each name links to its own artist page.
+Unmatched artist and album links open available Spotify placeholder pages until
+one exact matching catalog entry exists; ordinary removed-library entries keep
+their existing unavailable behavior.
+
+The server uses the existing playlist tables. Normalized CSV filenames act as
+stable identities, re-imports preserve playlist IDs and toggles, and playlists
+omitted from a later ZIP remain. Disabled imports are removed from playlist
+lists, search, overview counts, direct detail routes, and Android Auto through
+the shared playlist API.
+
+The built-in `spotify-export` playlist-import role uses bounded multipart,
+`csv-parse`, and `yauzl`. It accepts both observed Exportify header layouts,
+rejects unsafe ZIP paths, reports skipped rows, and never contacts Spotify. No
+database migration was added.
+
+Verification:
+
+- Focused Spotify server suite (5 passing) covering CSV matching, visibility,
+  ZIP merge behavior, per-user isolation, removal, malformed imports, unsupported
+  files, and oversized uploads
+- OpenAPI multipart route assertions
+- Focused Library and Spotify web tests (11 passing)
+- Focused server and web regressions for semicolon-separated artist credits
+- Focused web tests for available Spotify artist and album placeholders, and
+  final web TypeScript validation
+- End-to-end smoke test with the supplied files: the standalone CSV imported 484
+  tracks; the ZIP added 15 playlists and 3,278 tracks. Eight Spotify local-file
+  references in the ZIP were skipped as unsupported.
+- Full workspace tests: server 271, web 351, UI 19, and desktop 6 passing
+- `pnpm typecheck`, `pnpm lint`, `pnpm version:check`, `pnpm db:validate`, and
+  `pnpm build` passing, including Android APK assembly
+- A final `pnpm --filter @peridot/web build` after the source-icon tooltip change
+- Spotify-related files pass Prettier. The final repository-wide
+  `pnpm format:check` reports a concurrent unrelated change in
+  `apps/web/app/components/TrackContextMenu.vue`.
+- The final web typecheck reports concurrent Quick Pick union errors in
+  `QuickPickTile.vue`, `QuickPickTileContent.vue`, and `quick-picks.ts`; the
+  Spotify placeholder implementation itself compiles in the production web
+  build and its focused tests.
+
+Known limits:
+
+- The machine is running Node 24.15.0, below the repository's supported
+  `>=24.19.0` range, and emits the existing engine warning.
+- Playlist identity follows the exported filename, so renaming a file creates a
+  new imported playlist rather than renaming the previous one.
+- Duplicate tracks within one CSV are imported once; later occurrences are
+  reported as skipped rows.
+- Spotify local-file references (`spotify:local:…`) are skipped because they do
+  not provide a stable Spotify track ID.
+- The final picker, imported-label icon, and tooltip layout was verified through
+  compiled templates and tests rather than a live authenticated browser session.
+
+Uncommitted changes:
+
+- Server connector role, import parser, routes, visibility filtering, OpenAPI
+  contracts, and behavioral tests
+- Library settings and read-only imported-playlist UI, client/query plumbing,
+  translations, dependencies, and web tests
+- Development, decision, and handoff documentation
+- Concurrent unrelated work remains in
+  `apps/web/app/components/TrackContextMenu.vue`, `TrackRowContextMenu.vue`,
+  the Quick Pick components, and their tests. It was preserved.
+
+Next:
+
+- Confirm the one-button picker, source-icon tooltip, and visibility list in a
+  live authenticated browser session at desktop and mobile widths.
+
 ## SQLite malformed-database recovery
 
 The supplied HAR from `0.1.8-local.0` contains 16 HTTP 500 responses. They affect

@@ -39,7 +39,7 @@ test("home shows both automatic playlists and quick-pick content without categor
   assert.match(
     homePage,
     /items\.push\(\.\.\.visibleQuickPickItems\.value\)/,
-    "Home combines tracks and albums in the shared card list",
+    "Home combines tracks, albums, and playlists in the shared card list",
   );
   assert.match(homePage, /<CatalogCard/);
   assert.match(homePage, /catalogCardKey\(item\)/);

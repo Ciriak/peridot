@@ -2,9 +2,10 @@
 import { useHead, useI18n } from "#imports";
 import { Badge } from "@peridot/ui/components/ui/badge";
 import { Button } from "@peridot/ui/components/ui/button";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
+import { Skeleton } from "@peridot/ui/components/ui/skeleton";
 import { onMounted } from "vue";
 import AlbumCardPlaceholder from "../../components/AlbumCardPlaceholder.vue";
+import CardGridSkeleton from "../../components/CardGridSkeleton.vue";
 import CatalogCard from "../../components/CatalogCard.vue";
 import CatalogUpdateBadge from "../../components/CatalogUpdateBadge.vue";
 import ListSearchBar from "../../components/ListSearchBar.vue";
@@ -62,19 +63,14 @@ onMounted(() => {
       <h2 id="albums-heading" class="text-lg font-semibold">
         {{ t("page.albums.all") }}
       </h2>
-      <Badge variant="secondary">
-        {{ loading ? t("common.loading") : totalCount }}
-      </Badge>
+      <Skeleton v-if="loading" class="h-5 w-10 rounded-full" />
+      <Badge v-else variant="secondary">{{ totalCount }}</Badge>
       <CatalogUpdateBadge />
     </div>
-    <div
+    <CardGridSkeleton
       v-if="loading && !albums.length"
-      role="status"
-      class="flex items-center gap-3 rounded-lg border p-6 text-sm text-muted-foreground"
-    >
-      <PeridotSpinner :label="t('page.albums.loading')" />
-      {{ t("page.albums.loading") }}…
-    </div>
+      :label="t('page.albums.loading')"
+    />
     <div
       v-else-if="error"
       role="alert"
@@ -106,15 +102,13 @@ onMounted(() => {
         <AlbumCardPlaceholder />
       </template>
     </VirtualCardGrid>
+    <CardGridSkeleton v-else-if="!loaded" :label="t('page.albums.loading')" />
     <p
       v-else
       role="status"
       class="rounded-lg border p-6 text-sm text-muted-foreground"
     >
-      <template v-if="loaded">
-        {{ searchQuery ? t("page.albums.noMatches") : t("page.albums.empty") }}
-      </template>
-      <template v-else>{{ t("page.albums.loading") }}…</template>
+      {{ searchQuery ? t("page.albums.noMatches") : t("page.albums.empty") }}
     </p>
   </section>
 </template>

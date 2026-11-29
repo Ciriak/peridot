@@ -158,7 +158,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", handleKeydown));
             <TrackArtwork
               :track="active"
               :server-address="address ?? ''"
-              :class="isUnavailable(active) && 'opacity-60'"
+              :class="isUnavailable(active) && 'opacity-50'"
             >
               <Button
                 variant="ghost"
@@ -245,7 +245,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", handleKeydown));
               <TrackArtwork
                 :track="track"
                 :server-address="address ?? ''"
-                :class="isUnavailable(track) && 'opacity-60'"
+                :class="isUnavailable(track) && 'opacity-50'"
               >
                 <Button
                   variant="ghost"

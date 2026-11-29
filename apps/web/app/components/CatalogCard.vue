@@ -41,7 +41,10 @@ import {
   type SearchResultType,
 } from "../lib/search-results";
 import { fetchPlaylist, isPeridotNetworkError } from "../lib/peridot-client";
-import { playlistPlayableTracks } from "../lib/playlists";
+import {
+  isAutomaticPlaylistKind,
+  playlistPlayableTracks,
+} from "../lib/playlists";
 import { queryKeys } from "../lib/query-keys";
 import AlbumContextMenu from "./AlbumContextMenu.vue";
 import FadeInImage from "./FadeInImage.vue";
@@ -110,7 +113,13 @@ const searchLibrarySourceKinds = computed<LibrarySourceKind[]>(() => {
   return track.value?.sourceKind ? [track.value.sourceKind] : [];
 });
 const playlistTarget = computed(() =>
-  playlist.value ? { kind: "playlist" as const, id: playlist.value.id } : null,
+  playlist.value
+    ? {
+        kind: "playlist" as const,
+        id: playlist.value.id,
+        recordActivity: !isAutomaticPlaylistKind(playlist.value.kind),
+      }
+    : null,
 );
 const playlistActive = computed(() =>
   Boolean(playlist.value && activePlaylistId.value === playlist.value.id),
@@ -506,7 +515,7 @@ function toggleCardLike() {
               <h3 class="text-sm font-medium">
                 <ScrollingText
                   class="w-full"
-                  :class="!playable && 'opacity-60'"
+                  :class="!playable && 'opacity-50'"
                   :title="
                     !playable ? t('trackTable.unavailableTitle') : undefined
                   "
@@ -690,7 +699,7 @@ function toggleCardLike() {
               <h3 :class="compact ? 'text-xs' : 'text-sm'" class="font-medium">
                 <ScrollingText
                   class="w-full"
-                  :class="!playable && 'opacity-60'"
+                  :class="!playable && 'opacity-50'"
                   :title="
                     !playable ? t('trackTable.unavailableTitle') : undefined
                   "

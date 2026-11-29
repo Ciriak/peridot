@@ -25,11 +25,24 @@ model Playlist {
   user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   items     PlaylistItem[]
   likes     PlaylistLike[]
+  playEvents PlaylistPlayEvent[]
   link      PlaylistLink?
   createdAt DateTime      @default(now())
   updatedAt DateTime      @onCreate(now()) @onUpdate(now())
 
   @@index([userId, updatedAt])
+}
+
+model PlaylistPlayEvent {
+  id         String   @id @onCreate(cuid(2))
+  userId     String
+  playlistId String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  playlist   Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  playedAt   DateTime @default(now())
+
+  @@index([userId, playedAt])
+  @@index([playlistId])
 }
 
 model PlaylistAccount {
@@ -58,6 +71,7 @@ model PlaylistLink {
   remoteVersion      String?
   lastSyncedAt       DateTime?
   enabled            Int             @default(1)
+  syncWithLikes      Int             @default(0)
   playlist           Playlist        @relation(fields: [playlistId], references: [id], onDelete: Cascade)
   account            PlaylistAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
   createdAt          DateTime        @default(now())

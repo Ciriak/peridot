@@ -1,6 +1,6 @@
 {
   "name": "@peridot/server",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "private": true,
   "type": "module",
   "scripts": {
@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "@fastify/cors": "^11.4.1",
+    "@fastify/multipart": "10.1.9",
     "@fastify/static": "10.1.11",
     "@fastify/swagger": "9.9.5",
     "@fastify/swagger-ui": "6.1.4",
@@ -31,14 +32,17 @@
     "@sentry/node": "11.19.0",
     "@xmldom/xmldom": "0.9.12",
     "croner": "10.0.1",
+    "csv-parse": "7.0.3",
     "fastify": "5.12.8",
     "music-metadata": "12.3.5",
     "sharp": "^0.35.5",
-    "temporal-polyfill": "^1.0.4"
+    "temporal-polyfill": "^1.0.4",
+    "yauzl": "3.4.0"
   },
   "devDependencies": {
     "@prisma/cli-engine": "0.9.0",
     "@types/ws": "^8.18.2",
+    "@types/yauzl": "3.4.0",
     "prisma": "8.0.0-rc.33",
     "tsx": "^4.20.0"
   },

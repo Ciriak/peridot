@@ -188,6 +188,28 @@ test("album rankings use metadata identity and omit unavailable tracks", () => {
   );
 });
 
+test("playlist playback starts use the same decayed quick-pick ranking", () => {
+  const now = new Date("2026-11-11T12:00:00.000Z");
+  const ranked = rankQuickPicks([], now, undefined, [
+    {
+      playedAt: now,
+      playlist: { id: "focus" },
+    },
+    {
+      playedAt: new Date(now.getTime() - 7 * DAY_MS),
+      playlist: { id: "focus" },
+    },
+  ]);
+
+  assert.deepEqual(ranked, [
+    {
+      kind: "playlist",
+      key: "playlist:focus",
+      playlistId: "focus",
+    },
+  ]);
+});
+
 test("play starts are authenticated, private, and persist across a restart", async () => {
   const context = await createTestContext();
   let restartedApp: Awaited<ReturnType<typeof buildApp>> | undefined;
@@ -266,6 +288,79 @@ test("play starts are authenticated, private, and persist across a restart", asy
     assert.equal(items.length, 2);
   } finally {
     await restartedApp?.close();
+    await context.close();
+  }
+});
+
+test("played playlists resolve to quick-pick cards for their owner", async () => {
+  const context = await createTestContext();
+  try {
+    const userId = (await context.database.orm.User.firstOrThrow()).id;
+    const trackValue = await createTrack(context, { title: "Playlist Song" });
+    const playlist = await context.database.orm.Playlist.create({
+      userId,
+      name: "Deep focus",
+    });
+    await context.database.orm.PlaylistItem.create({
+      playlistId: playlist.id,
+      position: 1,
+      identityKey: `catalog:${trackValue.id}`,
+      mediaId: trackValue.id,
+      snapshotTitle: trackValue.title,
+      snapshotArtist: trackValue.artist,
+      snapshotAlbum: trackValue.album,
+      snapshotDuration: trackValue.durationMs,
+    });
+
+    const recorded = await context.app.inject({
+      method: "POST",
+      url: `/api/playlists/${playlist.id}/plays`,
+      headers: context.authorization,
+    });
+    assert.equal(recorded.statusCode, 201);
+
+    const items = (await readQuickPicks(context)).items;
+    const playlistPick = items.find((item) => item.kind === "playlist");
+    assert.ok(playlistPick?.kind === "playlist");
+    assert.equal(playlistPick.playlist.id, playlist.id);
+    assert.equal(playlistPick.playlist.name, "Deep focus");
+    assert.equal(playlistPick.playlist.trackCount, 1);
+    assert.equal(playlistPick.playlist.availableTrackCount, 1);
+
+    const account = await context.database.orm.PlaylistAccount.create({
+      userId,
+      kind: "spotify-export",
+      name: "Spotify",
+    });
+    const link = await context.database.orm.PlaylistLink.create({
+      playlistId: playlist.id,
+      accountId: account.id,
+      externalPlaylistId: "deep-focus",
+      syncMode: "import",
+      enabled: 0,
+    });
+    assert.deepEqual(await readQuickPicks(context), { items: [] });
+
+    await context.database.orm.PlaylistLink.where({ id: link.id }).update({
+      enabled: 1,
+    });
+    const visibleAgain = (await readQuickPicks(context)).items;
+    assert.equal(
+      visibleAgain.some(
+        (item) => item.kind === "playlist" && item.playlistId === playlist.id,
+      ),
+      true,
+    );
+
+    const member = await createMemberSession(context);
+    assert.deepEqual(await readQuickPicks(context, member), { items: [] });
+    const forbidden = await context.app.inject({
+      method: "POST",
+      url: `/api/playlists/${playlist.id}/plays`,
+      headers: member,
+    });
+    assert.equal(forbidden.statusCode, 404);
+  } finally {
     await context.close();
   }
 });

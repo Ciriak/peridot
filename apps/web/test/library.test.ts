@@ -289,10 +289,10 @@ test("unavailable tracks keep inert controls without an unavailable badge", asyn
 
   assert.match(
     table,
-    /<ScrollingText\s+:id="trackTitleAnchorId\(item\.track\.id\)"\s+class="min-w-0 scroll-mt-20"\s+:class="\{ 'opacity-60': isUnavailable\(item\.track\) \}"[\s\S]*?t\('trackTable\.unavailableTitle'\)[\s\S]*?\{\{ item\.track\.title \}\}<\/ScrollingText/,
+    /<ScrollingText\s+:id="trackTitleAnchorId\(item\.track\.id\)"\s+class="min-w-0 scroll-mt-20"\s+:class="\{ 'opacity-50': isUnavailable\(item\.track\) \}"[\s\S]*?t\('trackTable\.unavailableTitle'\)[\s\S]*?\{\{ item\.track\.title \}\}<\/ScrollingText/,
     "Unavailable titles stay dimmed and expose their native status label",
   );
-  assert.match(table, /:class="isUnavailable\(item\.track\) && 'opacity-60'"/);
+  assert.match(table, /:class="isUnavailable\(item\.track\) && 'opacity-50'"/);
   assert.match(
     table,
     /if \(isUnavailable\(track\)\) \{\s+retryUnavailableTrack\(track\);\s+return;\s+\}/,

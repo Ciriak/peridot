@@ -18,6 +18,13 @@ export interface PlayedMediaEvent {
   media: PlayedMediaInfo;
 }
 
+export interface PlayedPlaylistEvent {
+  playedAt: Date;
+  playlist: {
+    id: string;
+  };
+}
+
 interface RankedItem {
   score: number;
   lastPlayedAt: number;
@@ -36,6 +43,11 @@ export type RankedQuickPick =
       albumId: string;
       title: string;
       artist: string;
+    }
+  | {
+      kind: "playlist";
+      key: string;
+      playlistId: string;
     };
 
 function compareText(left: string, right: string): number {
@@ -57,6 +69,7 @@ export function rankQuickPicks(
   events: readonly PlayedMediaEvent[],
   now: Date,
   limit = QUICK_PICK_LIMIT,
+  playlistEvents: readonly PlayedPlaylistEvent[] = [],
 ): RankedQuickPick[] {
   const media = new Map<
     string,
@@ -69,6 +82,13 @@ export function rankQuickPicks(
       lastPlayedAt: number;
       title: string;
       artist: string;
+    }
+  >();
+  const playlists = new Map<
+    string,
+    {
+      score: number;
+      lastPlayedAt: number;
     }
   >();
 
@@ -116,6 +136,21 @@ export function rankQuickPicks(
     }
   }
 
+  for (const event of playlistEvents) {
+    const playedAt = event.playedAt.getTime();
+    const score = decayedPlayScore(event.playedAt, now);
+    const current = playlists.get(event.playlist.id);
+    if (current) {
+      current.score += score;
+      current.lastPlayedAt = Math.max(current.lastPlayedAt, playedAt);
+    } else {
+      playlists.set(event.playlist.id, {
+        score,
+        lastPlayedAt: playedAt,
+      });
+    }
+  }
+
   const ranked: RankedItem[] = [];
   for (const [mediaId, item] of media) {
     ranked.push({
@@ -134,6 +169,17 @@ export function rankQuickPicks(
         albumId,
         title: album.title,
         artist: album.artist,
+      },
+    });
+  }
+  for (const [playlistId, playlist] of playlists) {
+    ranked.push({
+      score: playlist.score,
+      lastPlayedAt: playlist.lastPlayedAt,
+      item: {
+        kind: "playlist",
+        key: `playlist:${playlistId}`,
+        playlistId,
       },
     });
   }

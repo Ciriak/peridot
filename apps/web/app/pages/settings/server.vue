@@ -37,6 +37,7 @@ import {
   DropdownMenuTrigger,
 } from "reka-ui";
 import { useServer } from "../../composables/use-server";
+import ListSkeleton from "../../components/ListSkeleton.vue";
 import {
   useServerLogsQuery,
   useServerSettingsQuery,
@@ -101,6 +102,12 @@ const scanWorkerError = ref("");
 const updateChecking = ref(false);
 const updateCheckingNotice = ref("");
 const updateCheckingError = ref("");
+const serverInitialLoading = computed(
+  () =>
+    logsQuery.loading.value ||
+    serverSettings.loading.value ||
+    updates.loading.value,
+);
 
 const updateStatus = computed(() => updates.status.value);
 const versionOutdated = computed(
@@ -401,6 +408,15 @@ watch(connectionStatus, (status) => {
   >
     {{ t("settings.tasks.adminRequired") }}
   </section>
+
+  <ListSkeleton
+    v-else-if="serverInitialLoading"
+    :label="t('common.loading')"
+    :rows="6"
+    avatar="none"
+    variant="cards"
+    :actions="false"
+  />
 
   <template v-else>
     <section aria-labelledby="software-updates-heading" class="space-y-4">

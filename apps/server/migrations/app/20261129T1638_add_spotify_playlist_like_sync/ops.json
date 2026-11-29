@@ -1,0 +1,54 @@
+[
+  {
+    "id": "column.PlaylistLink.syncWithLikes",
+    "label": "Add column syncWithLikes on PlaylistLink",
+    "summary": "Adds column syncWithLikes on PlaylistLink",
+    "operationClass": "additive",
+    "target": {
+      "id": "sqlite",
+      "details": {
+        "objectType": "column",
+        "name": "syncWithLikes",
+        "table": "PlaylistLink"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"syncWithLikes\" is missing",
+        "sql": "SELECT COUNT(*) = 0 AS \"result\" FROM pragma_table_info(?1) WHERE \"name\" = ?2",
+        "params": [
+          "PlaylistLink",
+          "syncWithLikes"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"syncWithLikes\" on \"PlaylistLink\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"syncWithLikes\"",
+        "sql": "ALTER TABLE \"PlaylistLink\" ADD COLUMN \"syncWithLikes\" INTEGER DEFAULT 0 NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"syncWithLikes\" exists",
+        "sql": "SELECT COUNT(*) > 0 AS \"result\" FROM pragma_table_info(?1) WHERE \"name\" = ?2",
+        "params": [
+          "PlaylistLink",
+          "syncWithLikes"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"syncWithLikes\" on \"PlaylistLink\""
+        }
+      },
+      {
+        "description": "verify column \"syncWithLikes\" on \"PlaylistLink\" has type INTEGER and is required",
+        "sql": "SELECT COUNT(*) > 0 FROM pragma_table_info('PlaylistLink') WHERE name = 'syncWithLikes' AND LOWER(type) = 'integer' AND \"notnull\" = 1"
+      }
+    ]
+  }
+]

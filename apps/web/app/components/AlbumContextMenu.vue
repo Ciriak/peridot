@@ -18,7 +18,7 @@ import { useLibraryPlayer } from "../composables/use-library-player";
 import { useOfflineAlbum } from "../composables/use-offline-album";
 import { useOfflineTracks } from "../composables/use-offline-tracks";
 import { icons } from "../lib/icons";
-import { albumRoute } from "../lib/library";
+import { albumRoute, placeholderAlbumRoute } from "../lib/library";
 import { loadCollectionTracks } from "../lib/catalog-collections";
 import { useServer } from "../composables/use-server";
 import { useServerConnection } from "../composables/use-server-connection";
@@ -28,6 +28,7 @@ import DownloadProgressTooltip from "./DownloadProgressTooltip.vue";
 
 const props = defineProps<{
   album: AlbumSummaryResponse;
+  placeholder?: boolean;
 }>();
 const { t } = useI18n();
 const { address } = useServer();
@@ -66,6 +67,11 @@ const target = computed<LikeTarget>(() => ({
   title: props.album.title,
   artist: props.album.artist,
 }));
+const albumMenuRoute = computed(() =>
+  props.placeholder
+    ? placeholderAlbumRoute(props.album)
+    : albumRoute(props.album),
+);
 
 async function playAlbum() {
   if (!playable.value) return;
@@ -114,7 +120,7 @@ async function playAlbum() {
         type="album"
       >
         <ContextMenuItem
-          :disabled="!canToggleAlbumOffline"
+          :disabled="placeholder || !canToggleAlbumOffline"
           @select="toggleAlbumOffline"
         >
           <ProgressCircle
@@ -141,7 +147,7 @@ async function playAlbum() {
         </ContextMenuItem>
       </DownloadProgressTooltip>
       <ContextMenuItem
-        :disabled="!likesLoaded || isLikePending(target)"
+        :disabled="placeholder || !likesLoaded || isLikePending(target)"
         @select="toggleLike(target)"
       >
         <Icon
@@ -155,7 +161,7 @@ async function playAlbum() {
         }}
       </ContextMenuItem>
       <ContextMenuItem as-child>
-        <NuxtLink :to="albumRoute(album)">
+        <NuxtLink :to="albumMenuRoute">
           <Icon :icon="icons.album" aria-hidden="true" />
           {{ t("context.openAlbum") }}
         </NuxtLink>

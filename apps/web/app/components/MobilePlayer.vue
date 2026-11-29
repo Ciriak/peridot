@@ -231,7 +231,7 @@ const {
               <span
                 aria-hidden="true"
                 class="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground"
-                :class="active && !currentTrackPlayable && 'opacity-60'"
+                :class="active && !currentTrackPlayable && 'opacity-50'"
               >
                 <Icon
                   :icon="placeholderIcon"

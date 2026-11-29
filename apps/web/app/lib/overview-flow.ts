@@ -19,6 +19,7 @@ export interface OverviewNodeData extends Record<string, unknown> {
     | "download-client";
   name: string;
   address: string;
+  faviconUrl: string | null;
   fileCount: number | null;
   status: OverviewConnectionStatus | "checking";
   kind:
@@ -144,6 +145,7 @@ export function overviewNodes(
         view: "peridot",
         name: "Peridot",
         address: peridotAddress,
+        faviconUrl: null,
         fileCount: sources.reduce(
           (total, source) => total + source.fileCount,
           0,
@@ -245,6 +247,7 @@ export function overviewNodes(
         view: "library-source",
         name: source.name,
         address: source.address,
+        faviconUrl: null,
         fileCount: source.fileCount,
         status: source.status,
         kind: source.kind as LibrarySourceKind | MetadataProviderKind,
@@ -270,6 +273,7 @@ export function overviewNodes(
         view: "metadata-provider",
         name: provider.name,
         address: "",
+        faviconUrl: null,
         fileCount: null,
         status: provider.status,
         kind: provider.kind as LibrarySourceKind | MetadataProviderKind,
@@ -293,6 +297,7 @@ export function overviewNodes(
         view: "release-indexer",
         name: indexer.name,
         address: indexer.address,
+        faviconUrl: indexer.faviconUrl,
         fileCount: null,
         status: indexer.status,
         kind: "torznab",
@@ -316,6 +321,7 @@ export function overviewNodes(
         view: "download-client",
         name: client.name,
         address: client.address,
+        faviconUrl: null,
         fileCount: null,
         status: client.status,
         kind: "qbittorrent",

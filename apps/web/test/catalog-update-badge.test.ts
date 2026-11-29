@@ -19,7 +19,7 @@ test("catalog browse pages share the running scan badge", async () => {
   for (const page of pages) {
     assert.match(
       page,
-      /<Badge variant="secondary">[\s\S]*?<\/Badge>\s*<CatalogUpdateBadge \/>/,
+      /<Skeleton v-if="loading" class="h-5 w-10 rounded-full" \/>[\s\S]*?<Badge v-else variant="secondary">[\s\S]*?<\/Badge>\s*<CatalogUpdateBadge \/>/,
       "The update badge follows the catalog count",
     );
   }

@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import type { MediaResponse } from "@peridot/contracts";
+import type { PlaylistEntryResponse } from "@peridot/contracts";
 import TrackContextMenu from "./TrackContextMenu.vue";
 
-defineProps<{ track: MediaResponse | null }>();
+defineProps<{ entry: PlaylistEntryResponse }>();
 const emit = defineEmits<{ play: [] }>();
 </script>
 
 <template>
-  <TrackContextMenu v-if="track" :track="track" @play="emit('play')">
+  <TrackContextMenu
+    :track="entry.media"
+    :fallback-title="entry.title"
+    :fallback-artist="entry.artist"
+    :fallback-artists="entry.artists"
+    @play="emit('play')"
+  >
     <slot />
   </TrackContextMenu>
-  <slot v-else />
 </template>

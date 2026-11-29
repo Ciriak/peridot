@@ -7,6 +7,7 @@ import type {
   PlaylistKind,
   PlaylistListResponse,
   PlaylistSummaryResponse,
+  RecordPlaylistPlayResponse,
   ReorderPlaylistItemsRequest,
   MediaResponse,
 } from "@peridot/contracts";
@@ -31,6 +32,9 @@ import {
   playlistLinkResponse,
   registerPlaylistLinkRoutes,
 } from "./playlist-links.js";
+import { ensureExternalPlaylistMedia } from "./playlist-media-drafts.js";
+import { hiddenPlaylistIds, playlistIsHidden } from "./playlist-visibility.js";
+import { registerSpotifyPlaylistImportRoutes } from "./spotify-playlist-imports.js";
 import type { PlaybackTokenService } from "./playback-tokens.js";
 import type {
   PlaylistItemRow,
@@ -138,7 +142,7 @@ function identityKey(item: ParsedPlaylistItem): string {
     : `external:${encodeURIComponent(item.reference.provider)}:${encodeURIComponent(item.reference.externalTrackId)}`;
 }
 
-function summaryFromDetail(
+export function summaryFromDetail(
   playlist: PlaylistDetailResponse,
 ): PlaylistSummaryResponse {
   return {
@@ -178,7 +182,7 @@ function sendLinkedPlaylistReadOnly(reply: Parameters<typeof sendError>[0]) {
     409,
     "external_playlist_read_only",
     "Linked playlists are synchronized from their source and cannot be edited",
-    message("api.message.automaticPlaylistReadOnly"),
+    message("api.message.externalPlaylistReadOnly"),
   );
 }
 
@@ -370,6 +374,14 @@ function itemSnapshot(item: PlaylistItemRow): ExternalMediaReference | null {
   };
 }
 
+function snapshotArtistNames(value: string): string[] {
+  const artists = value
+    .split(";")
+    .map((artist) => artist.trim())
+    .filter(Boolean);
+  return artists.length ? artists : [value];
+}
+
 async function matchingExternalTrack(
   database: Database,
   item: PlaylistItemRow,
@@ -382,7 +394,7 @@ async function matchingExternalTrack(
   return matches.length === 1 ? matches[0]! : null;
 }
 
-async function materializePlaylist(
+export async function materializePlaylist(
   database: Database,
   playbackTokens: PlaybackTokenService,
   userId: string,
@@ -398,11 +410,23 @@ async function materializePlaylist(
   const externalMatches = new Map<string, MediaRow | null>();
   for (const item of itemRows) {
     if (
-      item.mediaId === null &&
       item.externalProvider &&
-      item.externalTrackId
+      item.externalTrackId &&
+      item.matchStatus !== "matched"
     ) {
-      externalMatches.set(item.id, await matchingExternalTrack(database, item));
+      const match = await matchingExternalTrack(database, item);
+      externalMatches.set(item.id, match);
+      if (!match && item.mediaId === null) {
+        const draft = await ensureExternalPlaylistMedia(database, {
+          provider: item.externalProvider,
+          externalTrackId: item.externalTrackId,
+          title: item.snapshotTitle,
+          artist: item.snapshotArtist,
+          album: item.snapshotAlbum,
+          durationMs: item.snapshotDuration,
+        });
+        item.mediaId = draft.id;
+      }
     }
   }
 
@@ -448,10 +472,11 @@ async function materializePlaylist(
   const likedTrackIds = new Set(likedRows.map((like) => like.mediaId));
 
   const entries = itemRows.map((item): PlaylistEntryResponse => {
+    const externalMatch = externalMatches.get(item.id) ?? null;
     const trackRow =
+      (item.matchStatus === "unmatched" ? externalMatch : null) ??
       (item.mediaId ? trackById.get(item.mediaId) : undefined) ??
-      externalMatches.get(item.id) ??
-      null;
+      externalMatch;
     const track: MediaResponse | null = trackRow
       ? toMediaResponse(trackRow, playbackTokens, {
           liked: likedTrackIds.has(trackRow.id),
@@ -467,12 +492,13 @@ async function materializePlaylist(
             : {}),
         })
       : null;
+    const snapshotArtists = snapshotArtistNames(item.snapshotArtist);
     return {
       id: item.id,
       position: item.position,
       title: track?.title ?? item.snapshotTitle,
-      artist: track?.artist ?? item.snapshotArtist,
-      artists: track?.artists ?? [item.snapshotArtist],
+      artist: track?.artist ?? snapshotArtists.join(", "),
+      artists: track?.artists ?? snapshotArtists,
       album: track?.album ?? item.snapshotAlbum,
       durationMs: track?.durationMs ?? item.snapshotDuration,
       coverUrl: track?.coverUrl ?? null,
@@ -555,7 +581,14 @@ export async function registerPlaylistRoutes(
   playbackTokens: PlaybackTokenService,
   credentials: CredentialStore,
   connectors: ConnectorRegistry,
+  invalidateOverview: (userId: string) => void = () => undefined,
 ) {
+  await registerSpotifyPlaylistImportRoutes(
+    app,
+    database,
+    connectors,
+    invalidateOverview,
+  );
   app.get<{ Querystring: PlaylistListQuery }>(
     "/api/playlists",
     async (request, reply): Promise<PlaylistListResponse | undefined> => {
@@ -585,6 +618,7 @@ export async function registerPlaylistRoutes(
       }
       const userId = request.authenticatedUser!.id;
       const terms = searchTerms([request.query.query]);
+      const hiddenIds = await hiddenPlaylistIds(database, userId);
       const [likedPlaylist, recentlyAddedPlaylist] = await Promise.all([
         terms.every((term) =>
           normalizeSearchText(LIKED_TRACKS_PLAYLIST_NAME).includes(term),
@@ -614,44 +648,25 @@ export async function registerPlaylistRoutes(
       const automaticItems = automaticPlaylists.slice(offset, offset + limit);
       const manualOffset = Math.max(0, offset - automaticCount);
       const manualLimit = Math.max(0, limit - automaticItems.length);
-      let playlists: PlaylistRow[] = [];
-      let manualTotalCount: number;
-      if (terms.length) {
-        const orderedPlaylists = await database.orm.Playlist.where({
-          userId,
-        })
-          .orderBy([
-            (playlist) => playlist.updatedAt.desc(),
-            (playlist) => playlist.id.desc(),
-          ])
-          .all();
-        const matchingPlaylists = orderedPlaylists.filter((playlist) => {
-          const name = normalizeSearchText(playlist.name);
-          return terms.every((term) => name.includes(term));
-        });
-        manualTotalCount = matchingPlaylists.length;
-        playlists = matchingPlaylists.slice(
-          manualOffset,
-          manualOffset + manualLimit,
-        );
-      } else {
-        const aggregate = await database.orm.Playlist.where({
-          userId,
-        }).aggregate((value) => ({
-          count: value.count(),
-        }));
-        manualTotalCount = aggregate.count;
-        if (manualLimit > 0) {
-          playlists = await database.orm.Playlist.where({ userId })
-            .orderBy([
-              (playlist) => playlist.updatedAt.desc(),
-              (playlist) => playlist.id.desc(),
-            ])
-            .offset(manualOffset)
-            .limit(manualLimit)
-            .all();
-        }
-      }
+      const orderedPlaylists = await database.orm.Playlist.where({
+        userId,
+      })
+        .orderBy([
+          (playlist) => playlist.updatedAt.desc(),
+          (playlist) => playlist.id.desc(),
+        ])
+        .all();
+      const visiblePlaylists = orderedPlaylists.filter((playlist) => {
+        if (hiddenIds.has(playlist.id)) return false;
+        if (!terms.length) return true;
+        const name = normalizeSearchText(playlist.name);
+        return terms.every((term) => name.includes(term));
+      });
+      const manualTotalCount = visiblePlaylists.length;
+      const playlists: PlaylistRow[] =
+        manualLimit > 0
+          ? visiblePlaylists.slice(manualOffset, manualOffset + manualLimit)
+          : [];
       const details = await Promise.all(
         playlists.map((playlist) =>
           materializePlaylist(
@@ -700,6 +715,33 @@ export async function registerPlaylistRoutes(
     },
   );
 
+  app.post<{ Params: { id: string } }>(
+    "/api/playlists/:id/plays",
+    async (request, reply) => {
+      const userId = request.authenticatedUser!.id;
+      const playlist = await loadOwnedPlaylist(
+        database,
+        userId,
+        request.params.id,
+      );
+      if (
+        !playlist ||
+        (await playlistIsHidden(database, userId, playlist.id))
+      ) {
+        return sendPlaylistNotFound(reply);
+      }
+      const event = await database.orm.PlaylistPlayEvent.create({
+        userId,
+        playlistId: playlist.id,
+      });
+      const response: RecordPlaylistPlayResponse = {
+        playlistId: event.playlistId,
+        playedAt: event.playedAt.toISOString(),
+      };
+      return reply.code(201).send(response);
+    },
+  );
+
   app.get<{ Params: { id: string } }>(
     "/api/playlists/:id",
     async (request, reply) => {
@@ -721,6 +763,9 @@ export async function registerPlaylistRoutes(
         request.params.id,
       );
       if (!playlist) return sendPlaylistNotFound(reply);
+      if (await playlistIsHidden(database, userId, playlist.id)) {
+        return sendPlaylistNotFound(reply);
+      }
       return materializePlaylist(database, playbackTokens, userId, playlist);
     },
   );
@@ -776,6 +821,9 @@ export async function registerPlaylistRoutes(
         request.params.id,
       );
       if (!playlist) return sendPlaylistNotFound(reply);
+      if (playlist.kind === "external") {
+        return sendLinkedPlaylistReadOnly(reply);
+      }
       await database.orm.Playlist.where({ id: playlist.id }).delete();
       return reply.code(204).send();
     },
@@ -874,6 +922,9 @@ export async function registerPlaylistRoutes(
         mediaId = track.id;
       } else {
         snapshot = normalized.reference;
+        mediaId = (
+          await ensureExternalPlaylistMedia(database, normalized.reference)
+        ).id;
       }
 
       const last = await database.orm.PlaylistItem.where({
@@ -901,6 +952,7 @@ export async function registerPlaylistRoutes(
           snapshotArtist: snapshot!.artist,
           snapshotAlbum: snapshot!.album,
           snapshotDuration: snapshot!.durationMs,
+          matchStatus: normalized.kind === "external" ? "unmatched" : "matched",
         });
         await transaction.orm.Playlist.where({ id: playlist.id }).update({
           updatedAt: new Date(),

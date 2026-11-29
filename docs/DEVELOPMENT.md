@@ -94,12 +94,15 @@ shipped with Peridot and are resolved by role:
 - Metadata providers: MusicBrainz and Discogs.
 - Playlist accounts: schema and capability contract only until an adapter is
   registered.
+- Playlist imports: Spotify Exportify CSV and ZIP exports.
 
 Role-specific capabilities keep settings and runtime behavior focused. Library
 sources implement discovery, validation, scans, artwork, and audio access.
 Release indexers implement release search. Download clients implement transfer
 management. Metadata providers implement lookup and validation. Playlist
 accounts implement remote playlist listing, reading, and synchronization input.
+Playlist imports parse user-selected files without provider credentials or
+network access.
 Connectors that can identify their service on a network may also expose instance
 discovery. This capability records default ports and an unauthenticated service
 probe; the shared server engine owns host enumeration and protocol probing.
@@ -113,7 +116,8 @@ returned to browser code or task payloads.
 The settings sidebar lists Library sources, Release indexers, Download clients,
 and Metadata providers directly under Administration. There is no Connectors
 parent category or heading. Playlist account pages stay hidden until a
-playlist-capable production adapter is registered.
+playlist-capable production adapter is registered. Settings → Library exposes
+the Spotify file-import source to every signed-in user.
 
 ## Media and copies
 
@@ -266,10 +270,26 @@ Release indexers, download clients, and metadata providers have separate
 `/api/admin/release-indexers`, `/api/admin/download-clients`, and
 `/api/admin/metadata-providers` routes.
 
+Spotify exports use the current user's
+`/api/playlist-imports/spotify` routes. `POST` accepts multipart field `file`
+with one CSV or ZIP. `GET` returns every imported playlist and its visibility,
+sync setting, and track counts. `PATCH /playlists/:playlistId` updates visibility
+or `syncWithLikes`; `DELETE /playlists/:playlistId` removes one imported playlist
+and `DELETE` without a playlist removes the complete import. Uploads are capped
+at 10 MiB, 50 MiB uncompressed, 200 CSV files, 25,000 tracks total, and 10,000
+tracks per playlist. The server parses the files, matches local tracks by ISRC or
+conservative title, artist, and duration criteria, and never contacts Spotify.
+
 Media catalog routes use `/api/media`, `/api/media/:id`,
 `POST /api/media/resolve`, and `/api/media/:id/audio`. Likes and play history
 also use Media IDs. The removed `/api/tracks`, `/api/torznab`, and
 `/api/admin/sources` surfaces have no compatibility aliases.
+
+Persisted playlist playback starts use `POST /api/playlists/:id/plays`.
+`GET /api/quick-picks` combines those owner-scoped events with track-derived
+track and album scores, and returns resolved playlist summaries as a third
+quick-pick item kind. Automatic playlists are represented by their fixed Home
+cards and do not create playlist play events.
 
 Every signed-in user can read the sanitized platform overview at
 `GET /api/overview`. It returns library-source names, safe address labels,
@@ -308,6 +328,22 @@ User preferences use `GET /api/users/me/preferences`,
 The client verifies preferences after authentication before starting automatic
 liked-title downloads. Uninitialized accounts use the disabled default and do not
 import legacy browser-local values.
+
+Settings → Library includes a per-user Spotify export import. The single
+top-right import action opens the browser file picker directly. Imported
+playlists are read-only in the regular playlist view, and their visibility
+switches affect playlist lists, search, Home, overview counts, direct detail
+access, and Android Auto. Their detail label includes the Spotify source icon
+with an “Imported from Spotify” tooltip, and the Exportify link opens in a new
+tab. Each imported playlist also has a three-dot action menu. `Sync with my
+likes` persists per playlist, adds every current and subsequently imported entry
+to Liked tracks, and stops adding entries when disabled without removing
+existing likes. A focusable heart hint beside the playlist title appears while
+like sync is enabled. The destructive `Delete` action removes only that imported
+playlist; the source-level destructive `Remove import` button remains below the
+playlist list and deletes every Spotify import.
+Unmatched artist and album links use a `source=spotify` route marker to render
+available zero-track placeholders until an exact local catalog match appears.
 
 The shared UI uses standard Tailwind utilities, shadcn-vue variants, theme tokens,
 and bundled Basil Iconify SVG data. Do not add component CSS, inline visual

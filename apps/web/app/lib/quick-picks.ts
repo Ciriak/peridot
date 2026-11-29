@@ -5,7 +5,9 @@ export type ResolvedQuickPickItem = QuickPickItemResponse;
 export function quickPickArtistNames(
   item: ResolvedQuickPickItem,
 ): readonly string[] {
-  return item.kind === "media" ? item.media.artists : item.album.artists;
+  if (item.kind === "media") return item.media.artists;
+  if (item.kind === "album") return item.album.artists;
+  return [];
 }
 
 export function resolveQuickPicks(

@@ -3,9 +3,10 @@ import { navigateTo, useHead, useI18n } from "#imports";
 import { Icon } from "@iconify/vue/offline";
 import { Badge } from "@peridot/ui/components/ui/badge";
 import { Button } from "@peridot/ui/components/ui/button";
-import { PeridotSpinner } from "@peridot/ui/components/ui/spinner";
+import { Skeleton } from "@peridot/ui/components/ui/skeleton";
 import { onMounted, ref } from "vue";
 import AlbumCardPlaceholder from "../../components/AlbumCardPlaceholder.vue";
+import CardGridSkeleton from "../../components/CardGridSkeleton.vue";
 import CatalogCard from "../../components/CatalogCard.vue";
 import ListSearchBar from "../../components/ListSearchBar.vue";
 import PlaylistNameDialog from "../../components/PlaylistNameDialog.vue";
@@ -83,18 +84,13 @@ onMounted(() => void load());
       <h2 id="playlists-heading" class="text-lg font-semibold">
         {{ t("page.playlists.all") }}
       </h2>
-      <Badge variant="secondary">
-        {{ loading ? t("common.loading") : totalCount }}
-      </Badge>
+      <Skeleton v-if="loading" class="h-5 w-10 rounded-full" />
+      <Badge v-else variant="secondary">{{ totalCount }}</Badge>
     </div>
-    <div
+    <CardGridSkeleton
       v-if="loading && !items.length"
-      role="status"
-      class="flex items-center gap-3 rounded-lg border p-6 text-sm text-muted-foreground"
-    >
-      <PeridotSpinner :label="t('page.playlists.loading')" />
-      {{ t("page.playlists.loading") }}
-    </div>
+      :label="t('page.playlists.loading')"
+    />
     <div
       v-else-if="error && !items.length"
       role="alert"
@@ -125,6 +121,10 @@ onMounted(() => void load());
         <AlbumCardPlaceholder />
       </template>
     </VirtualCardGrid>
+    <CardGridSkeleton
+      v-else-if="!loaded"
+      :label="t('page.playlists.loading')"
+    />
     <p
       v-else-if="loaded && searchQuery"
       role="status"

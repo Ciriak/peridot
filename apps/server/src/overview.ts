@@ -12,7 +12,9 @@ import type {
 } from "@peridot/contracts";
 import type { Database } from "./database.js";
 import type { MetadataResolverRegistry } from "./metadata-resolver.js";
+import { hiddenPlaylistIds } from "./playlist-visibility.js";
 import type { LibrarySourceRow, MetadataProviderRow } from "./prisma/models.js";
+import { releaseIndexerFaviconUrl } from "./release-indexer-icon.js";
 import {
   LibrarySourceConnectorError,
   type LibrarySourceConnectorService,
@@ -134,6 +136,10 @@ export class OverviewService {
     this.checkTimeoutMs = options.checkTimeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS;
   }
 
+  invalidateUser(userId: string): void {
+    this.cached.delete(userId);
+  }
+
   private async checkFolder(source: LibrarySourceRow): Promise<boolean> {
     if (!source.path) return false;
     try {
@@ -196,25 +202,27 @@ export class OverviewService {
   }
 
   private async serviceCounts(userId: string): Promise<OverviewServiceCounts> {
-    const [albums, playlists, podcasts, audiobooks] = await Promise.all([
-      this.database.orm.CatalogAlbum.where((album) =>
-        album.availableTrackCount.gt(0),
-      ).aggregate((aggregate) => ({ count: aggregate.count() })),
-      this.database.orm.Playlist.where({ userId }).aggregate((aggregate) => ({
-        count: aggregate.count(),
-      })),
-      this.database.orm.CatalogMedia.where({
-        mediaType: "podcast",
-        available: 1,
-      }).aggregate((aggregate) => ({ count: aggregate.count() })),
-      this.database.orm.CatalogMedia.where({
-        mediaType: "audiobook",
-        available: 1,
-      }).aggregate((aggregate) => ({ count: aggregate.count() })),
-    ]);
+    const [albums, playlists, hiddenPlaylists, podcasts, audiobooks] =
+      await Promise.all([
+        this.database.orm.CatalogAlbum.where((album) =>
+          album.availableTrackCount.gt(0),
+        ).aggregate((aggregate) => ({ count: aggregate.count() })),
+        this.database.orm.Playlist.where({ userId }).all(),
+        hiddenPlaylistIds(this.database, userId),
+        this.database.orm.CatalogMedia.where({
+          mediaType: "podcast",
+          available: 1,
+        }).aggregate((aggregate) => ({ count: aggregate.count() })),
+        this.database.orm.CatalogMedia.where({
+          mediaType: "audiobook",
+          available: 1,
+        }).aggregate((aggregate) => ({ count: aggregate.count() })),
+      ]);
     return {
       albums: albums.count,
-      playlists: playlists.count + 2,
+      playlists:
+        playlists.filter((playlist) => !hiddenPlaylists.has(playlist.id))
+          .length + 2,
       podcasts: podcasts.count,
       audiobooks: audiobooks.count,
     };
@@ -279,6 +287,7 @@ export class OverviewService {
         kind: "torznab",
         name: indexer.name?.trim() || safeHost(indexer.url) || "Torznab",
         address: safeHost(indexer.url) ?? "Torznab",
+        faviconUrl: releaseIndexerFaviconUrl(indexer.url),
         downloadClientId: indexer.downloadClientId,
         status: "unknown",
       }),

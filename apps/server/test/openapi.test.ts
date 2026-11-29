@@ -127,6 +127,11 @@ test("OpenAPI endpoints publish every documented API route", async () => {
       ),
     );
     assert.ok(document.paths["/api/media/resolve"]?.post?.requestBody);
+    const spotifyImportBody = document.paths["/api/playlist-imports/spotify"]
+      ?.post?.requestBody as {
+      content?: Record<string, unknown>;
+    };
+    assert.ok(spotifyImportBody.content?.["multipart/form-data"]);
     assert.equal(document.paths["/api/openapi.json"], undefined);
     assert.equal(document.paths["/api/docs"], undefined);
 
