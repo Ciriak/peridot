@@ -21,6 +21,7 @@ import {
 import FadeInImage from "../components/FadeInImage.vue";
 import LikeButton from "../components/LikeButton.vue";
 import MobilePlayer from "../components/MobilePlayer.vue";
+import PullToRefresh from "../components/PullToRefresh.vue";
 import QueueDrawer from "../components/QueueDrawer.vue";
 import ServerConnectionIndicator from "../components/ServerConnectionIndicator.vue";
 import SidebarQuickPicks from "../components/SidebarQuickPicks.vue";
@@ -498,14 +499,16 @@ onBeforeUnmount(stopLoadingRay);
           ref="mainScrollElement"
           id="main-content"
           tabindex="-1"
-          class="min-h-0 flex-1 overflow-y-auto p-4 md:p-6"
+          class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain p-4 md:p-6"
         >
-          <div
-            class="mx-auto space-y-8"
-            :class="currentPath === '/search' ? 'max-w-none' : 'max-w-7xl'"
-          >
-            <slot />
-          </div>
+          <PullToRefresh :scroll-element="mainScrollElement">
+            <div
+              class="mx-auto space-y-8"
+              :class="currentPath === '/search' ? 'max-w-none' : 'max-w-7xl'"
+            >
+              <slot />
+            </div>
+          </PullToRefresh>
         </main>
       </div>
     </div>
