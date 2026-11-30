@@ -111,6 +111,7 @@
   "common.loadingMore": "Loading…",
   "common.notConnected": "Not connected",
   "common.processing": "Processing…",
+  "common.refreshing": "Refreshing",
   "common.remove": "Remove",
   "common.resetting": "Resetting…",
   "common.saveChanges": "Save changes",

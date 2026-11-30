@@ -33,6 +33,7 @@ import { onMounted } from "vue";
 import DownloadClientLink from "../../../components/DownloadClientLink.vue";
 import ListSkeleton from "../../../components/ListSkeleton.vue";
 import ReleaseIndexerIcon from "../../../components/ReleaseIndexerIcon.vue";
+import { usePullToRefresh } from "../../../composables/use-pull-to-refresh";
 import { useServer } from "../../../composables/use-server";
 import { useSession } from "../../../composables/use-session";
 import { useUser } from "../../../composables/use-user";
@@ -72,16 +73,23 @@ const api = computed(() =>
     : null,
 );
 
-async function load() {
-  if (!address.value || !token.value || user.value?.role !== "admin") return;
-  loading.value = true;
+async function load(background = false) {
+  if (
+    !address.value ||
+    !token.value ||
+    user.value?.role !== "admin" ||
+    loading.value
+  ) {
+    return;
+  }
+  if (!background) loading.value = true;
   error.value = "";
   try {
     indexers.value = (await api.value!.list()).items;
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : "Load failed.";
   } finally {
-    loading.value = false;
+    if (!background) loading.value = false;
   }
 }
 
@@ -214,6 +222,8 @@ async function confirmRemove() {
   pendingRemove.value = null;
   await remove(indexer);
 }
+
+usePullToRefresh(() => load(true));
 
 onMounted(load);
 </script>

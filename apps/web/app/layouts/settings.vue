@@ -6,6 +6,7 @@ import { Badge } from "@peridot/ui/components/ui/badge";
 import { Button } from "@peridot/ui/components/ui/button";
 import { ProgressCircle } from "@peridot/ui/components/ui/progress-circle";
 import { computed, ref, watch } from "vue";
+import PullToRefresh from "../components/PullToRefresh.vue";
 import ServerConnectionIndicator from "../components/ServerConnectionIndicator.vue";
 import {
   useAdminSourcesQuery,
@@ -40,6 +41,7 @@ const environment = runtimeConfig.public.environment;
 const mobileNavigation = ref(false);
 const navigationSwipeArea = ref<HTMLElement | null>(null);
 const navigationDrawer = ref<HTMLElement | null>(null);
+const settingsScrollElement = ref<HTMLElement | null>(null);
 const previousLibraryTaskStatuses = new Map<string, TaskStatus>();
 const sourceCount = computed(() => sources.value.length);
 const versionOutdated = computed(
@@ -393,20 +395,27 @@ watch(tasks, (current) => {
         </div>
       </header>
       <main
+        ref="settingsScrollElement"
         id="settings-content"
         tabindex="-1"
         class="min-h-0 flex-1"
         :class="
-          wideContent ? 'overflow-hidden p-0' : 'overflow-y-auto p-4 md:p-6'
+          wideContent
+            ? 'overflow-hidden p-0'
+            : 'overflow-y-auto overscroll-y-contain p-4 md:p-6'
         "
       >
+        <PullToRefresh
+          v-if="!wideContent"
+          :scroll-element="settingsScrollElement"
+        >
+          <div class="mx-auto min-h-full max-w-4xl space-y-8">
+            <slot />
+          </div>
+        </PullToRefresh>
         <div
-          class="flex w-full flex-col"
-          :class="
-            wideContent
-              ? 'h-full min-h-0 max-w-none space-y-0'
-              : 'mx-auto min-h-full max-w-4xl space-y-8'
-          "
+          v-else
+          class="flex h-full min-h-0 w-full max-w-none flex-col space-y-0"
         >
           <slot />
         </div>

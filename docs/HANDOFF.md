@@ -1,5 +1,51 @@
 # Peridot handoff
 
+## Mobile pull-to-refresh
+
+The main application and normal Settings panes now support one shared mobile
+pull-to-refresh gesture. Pulling down from the top reveals the Peridot spinner,
+refreshes after the 70 px threshold, and settles back without fetching for
+short or cancelled gestures. Horizontal scrolling, upward scrolling, controls,
+and nested scroll areas retain their existing behavior.
+
+Normal pages refetch active TanStack queries. Settings → Library additionally
+verifies the account preference and refreshes the Spotify import, Tasks
+refreshes server history and re-reads idle device tasks, and Release indexers
+refreshes its locally loaded list. Settings Medias and Overview intentionally
+do not receive the wrapper because their table and graph own scrolling and
+navigation gestures.
+
+Verification:
+
+- Focused pull-to-refresh tests (8 passing)
+- `pnpm --filter @peridot/web test` (364 passing)
+- `pnpm --filter @peridot/web typecheck`
+- `pnpm --filter @peridot/web build`
+- `pnpm format:check`
+- `pnpm lint`
+
+Known limits:
+
+- No live authenticated touch-device or emulator session was available for
+  visual gesture QA.
+- The repository-wide `pnpm typecheck` is blocked in the existing server
+  toolchain because `@prisma/orm-postgres/config` is unavailable in this
+  install.
+- The local runtime is Node 26.13.0 instead of the supported Node 24 line and
+  emits the repository engine warning.
+
+Uncommitted changes:
+
+- Shared pull-to-refresh component, gesture helpers, and override registration.
+- Default and Settings layout integration, Settings refresh overrides,
+  localization, regression coverage, decision record, and this handoff.
+
+Next:
+
+- Verify short and qualifying pulls at phone width, then confirm horizontal
+  carousels, nested log scrolling, reduced motion, and the Medias/Overview
+  exclusions on a touch device.
+
 ## Spotify like sync follows Added At
 
 Spotify exports now retain the optional `Added At` value on each imported

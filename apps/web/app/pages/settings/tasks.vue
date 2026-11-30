@@ -22,6 +22,7 @@ import { Skeleton } from "@peridot/ui/components/ui/skeleton";
 import AutoLoadMore from "../../components/AutoLoadMore.vue";
 import ListSkeleton from "../../components/ListSkeleton.vue";
 import { useOfflineDownloadTasks } from "../../composables/use-offline-download-tasks";
+import { usePullToRefresh } from "../../composables/use-pull-to-refresh";
 import { useServer } from "../../composables/use-server";
 import { useServerConnection } from "../../composables/use-server-connection";
 import { useSession } from "../../composables/use-session";
@@ -519,6 +520,14 @@ watch(tasks, (current) => {
     previousStatuses.set(task.id, task.status);
   }
   if (historyChanged) void refreshHistory();
+});
+
+usePullToRefresh(async () => {
+  await Promise.all([
+    refresh(),
+    canManageTasks.value ? historyQuery.refresh() : Promise.resolve(),
+    downloadTasks.refresh(true),
+  ]);
 });
 
 onMounted(() => {

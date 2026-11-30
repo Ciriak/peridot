@@ -1,5 +1,31 @@
 # Peridot decisions
 
+## 2026-11-30: Mobile content uses pull-to-refresh
+
+The main application and normal Settings content panes use one shared mobile
+pull-to-refresh surface. A gesture starts only below the `md` breakpoint when
+the active pane is at its top, the touch starts outside form controls and
+nested scroll areas, and the first 8 px confirms a dominant downward axis.
+Horizontal, upward, and nested-scroll gestures keep their native behavior.
+
+The content follows the pull up to 96 px and the Peridot spinner appears over
+the revealed header space. Releasing at 70 px or more refreshes once; releasing
+earlier or cancelling a touch settles back without fetching. The spinner remains
+visible until the refresh promise settles, duplicate pulls are ignored while it
+runs, and reduced-motion users receive the existing static brand fallback.
+
+Pages refresh all mounted TanStack queries by default. A page can register a
+narrower handler when it owns non-query state; Library refreshes its account
+preference and Spotify import, Tasks refreshes its server and device task data,
+and Release indexers refreshes its local list. Settings Medias and Overview are
+excluded because their inner table and graph own specialized scrolling and
+gesture behavior.
+
+Continuous pull positioning uses a runtime transform and opacity-safe theme
+styling only while the finger is down. This extends the existing narrow gesture
+exception to the no-inline-style rule; all static presentation remains standard
+Tailwind utilities and shared semantic tokens.
+
 ## 2026-11-29: Spotify like sync uses exported Added At timestamps
 
 Imported Spotify playlist items retain their `Added At` value. When like sync

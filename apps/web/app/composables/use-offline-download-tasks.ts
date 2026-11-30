@@ -131,15 +131,16 @@ export function useOfflineDownloadTasks() {
     return next;
   }
 
-  async function refresh() {
+  async function refresh(force = false) {
     const currentScope = scope.value;
     if (!currentScope) {
       tasks.value = [];
       loaded.value = true;
       return;
     }
+    if (force && running.value) return;
     const key = `${currentScope.serverAddress}\u0000${currentScope.userId}`;
-    if (refreshKey === key && loaded.value) return;
+    if (!force && refreshKey === key && loaded.value) return;
     if (refreshPromise && refreshKey === key) return refreshPromise;
     refreshKey = key;
     refreshPromise = (async () => {

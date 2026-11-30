@@ -32,6 +32,7 @@ import { computed, onMounted, ref } from "vue";
 import { useLibrarySettings } from "../../composables/use-library-settings";
 import ListSkeleton from "../../components/ListSkeleton.vue";
 import { useOfflineCatalog } from "../../composables/use-offline-catalog";
+import { usePullToRefresh } from "../../composables/use-pull-to-refresh";
 import { useServerConnection } from "../../composables/use-server-connection";
 import { useSpotifyPlaylistImport } from "../../composables/use-spotify-playlist-import";
 import { icons } from "../../lib/icons";
@@ -46,6 +47,7 @@ const {
   verificationError,
   saving,
   verified,
+  verify,
 } = useLibrarySettings();
 const { syncStatus } = useOfflineCatalog();
 const { status: serverStatus } = useServerConnection();
@@ -268,6 +270,10 @@ async function removeSpotifyImport() {
     spotifyRemoving.value = false;
   }
 }
+
+usePullToRefresh(async () => {
+  await Promise.all([verify(true), loadSpotifySource(true)]);
+});
 
 onMounted(() => void loadSpotifySource());
 </script>

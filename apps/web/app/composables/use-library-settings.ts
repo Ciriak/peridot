@@ -66,7 +66,7 @@ export function useLibrarySettings() {
       : defaultLibrarySettings();
   }
 
-  async function verify(): Promise<void> {
+  async function verify(force = false): Promise<void> {
     const currentScope = scope.value;
     const currentToken = token.value;
     const key = scopeKey();
@@ -78,10 +78,19 @@ export function useLibrarySettings() {
     ) {
       return;
     }
-    if (verification.value === "verified" && verificationScope.value === key) {
+    if (saving.value) return;
+    if (
+      !force &&
+      verification.value === "verified" &&
+      verificationScope.value === key
+    ) {
       return;
     }
-    if (verification.value === "verifying" && verificationScope.value === key) {
+    if (
+      !force &&
+      verification.value === "verifying" &&
+      verificationScope.value === key
+    ) {
       return;
     }
     if (verificationRequest && verificationScope.value === key) {
